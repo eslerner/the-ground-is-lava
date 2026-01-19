@@ -1,27 +1,12 @@
 """main.py to run main game loop"""
 
 import pygame
-from enum import StrEnum
+from data_structs import Colors, StateKeys
 
 
 # tuning constants
 JUMP_POWER = 520.0  # initial upward velocity (pixels/second)
-GRAVITY = -1400.0   # gravity (pixels/second^2), negative pulls z back down
-
-
-class Colors(StrEnum):
-    BLACK = "black"
-    RED = "red"
-    DARKGREY = "darkgrey"
-
-
-class StateKeys(StrEnum):
-    RUNNING = "running"
-    DT = "dt"
-    PLAYER_POS = "player_pos"
-    JUMP_Z = "jump_z"
-    JUMP_VEL = "jump_vel"
-    IS_JUMPING = "is_jumping"
+GRAVITY = -1400.0  # gravity (pixels/second^2), negative pulls z back down
 
 def init():
     pygame.init()
@@ -34,7 +19,9 @@ def init():
     state = {
         StateKeys.RUNNING: True,
         StateKeys.DT: 0.0,
-        StateKeys.PLAYER_POS: pygame.Vector2(center_width, center_height + height_offset),
+        StateKeys.PLAYER_POS: pygame.Vector2(
+            center_width, center_height + height_offset
+        ),
         StateKeys.JUMP_Z: 0.0,
         StateKeys.JUMP_VEL: 0.0,
         StateKeys.IS_JUMPING: False,

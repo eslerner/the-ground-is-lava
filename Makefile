@@ -1,10 +1,10 @@
 .PHONY: run
 
 run:
-	python3 main.py
+	python3 ./src/main.py
 
 activate:
-	.\.venv\Scripts\activate
+	./.venv/Scripts/activate
 
 quality:
 	python3 -m uv run ruff check
