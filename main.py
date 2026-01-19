@@ -7,7 +7,6 @@ import pygame
 JUMP_POWER = 520.0  # initial upward velocity (pixels/second)
 GRAVITY = -1400.0   # gravity (pixels/second^2), negative pulls z back down
 
-
 def init():
     pygame.init()
     screen = pygame.display.set_mode((1280, 720))
@@ -60,6 +59,9 @@ def update(state):
 
 def draw(screen, state):
     screen.fill("black")
+    center_height = screen.get_height() / 2
+    pygame.draw.rect(screen, "darkgrey", pygame.Rect(0, center_height, screen.get_width(), center_height))
+
     draw_pos = state["player_pos"].copy()
     draw_pos.y -= state["jump_z"]
     pygame.draw.circle(screen, "red", draw_pos, 40)
