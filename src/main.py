@@ -2,11 +2,9 @@
 
 import pygame
 from data_structs import Colors, StateKeys
+from config import GRAVITY
+from event_handler import handle_events
 
-
-# tuning constants
-JUMP_POWER = 520.0  # initial upward velocity (pixels/second)
-GRAVITY = -1400.0  # gravity (pixels/second^2), negative pulls z back down
 
 def init():
     pygame.init()
@@ -28,20 +26,6 @@ def init():
     }
 
     return screen, clock, state
-
-
-def handle_events(state):
-    for event in pygame.event.get():
-        if event.type == pygame.QUIT:
-            state[StateKeys.RUNNING] = False
-            return
-        if (
-            event.type == pygame.KEYDOWN
-            and event.key == pygame.K_w
-            and not state[StateKeys.IS_JUMPING.value]
-        ):
-            state[StateKeys.IS_JUMPING] = True
-            state[StateKeys.JUMP_VEL] = JUMP_POWER
 
 
 def update(state):

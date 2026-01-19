@@ -1,4 +1,7 @@
+"""A module to hold data structures for the ground is lava game."""
+
 from enum import StrEnum
+
 
 class Colors(StrEnum):
     BLACK = "black"
