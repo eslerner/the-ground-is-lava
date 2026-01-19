@@ -41,7 +41,7 @@ def handle_events(state):
 def update(state):
     dt = state["dt"]
     keys = pygame.key.get_pressed()
-    if keys[pygame.K_w]:  # up (keeps the original movement)
+    if keys[pygame.K_w] and not state["is_jumping"]:  # up
         state["player_pos"].y -= 300 * dt
 
     if keys[pygame.K_a]:  # left
