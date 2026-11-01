@@ -2,8 +2,8 @@
 
 import pygame
 from data_structs import Colors, StateKeys
-from config import GRAVITY
 from event_handler import handle_events
+from player import Player
 
 
 def init():
@@ -14,41 +14,22 @@ def init():
     center_width, center_height = screen.get_width() / 2, screen.get_height() / 2
     height_offset = center_height * 0.33
 
+    player = Player(center_width, center_height + height_offset)
+
     state = {
         StateKeys.RUNNING: True,
         StateKeys.DT: 0.0,
-        StateKeys.PLAYER_POS: pygame.Vector2(
-            center_width, center_height + height_offset
-        ),
-        StateKeys.JUMP_Z: 0.0,
-        StateKeys.JUMP_VEL: 0.0,
-        StateKeys.IS_JUMPING: False,
     }
 
-    return screen, clock, state
+    return screen, clock, state, player
 
 
-def update(state):
+def update(state, player):
     dt = state[StateKeys.DT]
-    keys = pygame.key.get_pressed()
-    if keys[pygame.K_w] and not state[StateKeys.IS_JUMPING]:  # up
-        state[StateKeys.PLAYER_POS].y -= 300 * dt
-
-    if keys[pygame.K_a]:  # left
-        state[StateKeys.PLAYER_POS].x -= 300 * dt
-    if keys[pygame.K_d]:  # right
-        state[StateKeys.PLAYER_POS].x += 300 * dt
-
-    if state[StateKeys.IS_JUMPING]:
-        state[StateKeys.JUMP_VEL] += GRAVITY * dt
-        state[StateKeys.JUMP_Z] += state[StateKeys.JUMP_VEL] * dt
-        if state[StateKeys.JUMP_Z] <= 0:
-            state[StateKeys.JUMP_Z] = 0.0
-            state[StateKeys.JUMP_VEL] = 0.0
-            state[StateKeys.IS_JUMPING] = False
+    player.update(dt)
 
 
-def draw(screen, state):
+def draw(screen, player):
     screen.fill(Colors.BLACK)
     center_height = screen.get_height() / 2
     pygame.draw.rect(
@@ -57,19 +38,17 @@ def draw(screen, state):
         pygame.Rect(0, center_height, screen.get_width(), center_height),
     )
 
-    draw_pos = state[StateKeys.PLAYER_POS].copy()
-    draw_pos.y -= state[StateKeys.JUMP_Z]
-    pygame.draw.circle(screen, Colors.RED, draw_pos, 40)
+    player.draw(screen)
     pygame.display.flip()
 
 
 def main():
-    screen, clock, state = init()
+    screen, clock, state, player = init()
 
     while state[StateKeys.RUNNING]:
-        handle_events(state)
-        update(state)
-        draw(screen, state)
+        handle_events(state, player)
+        update(state, player)
+        draw(screen, player)
 
         state[StateKeys.DT] = clock.tick(60) / 1000  # fps
 
