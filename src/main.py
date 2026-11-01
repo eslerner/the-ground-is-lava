@@ -38,7 +38,10 @@ def draw(screen, player):
         pygame.Rect(0, center_height, screen.get_width(), center_height),
     )
 
+
     player.draw(screen)
+    player.draw_hud(screen)
+    
     pygame.display.flip()
 
 
