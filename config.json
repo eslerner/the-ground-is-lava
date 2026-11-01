@@ -5,5 +5,8 @@
   "gravity": -1400.0,
   "jump_power": 520.0,
   "player_speed": 300.0,
-  "player_radius": 40
+  "player_radius": 40,
+  "lava_width": 45,
+  "lava_height": 50,
+  "lava_speed": 400.0
 }

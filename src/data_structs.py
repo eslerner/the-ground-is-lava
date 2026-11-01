@@ -7,6 +7,7 @@ class Colors(StrEnum):
     BLACK = "black"
     RED = "red"
     DARKGREY = "darkgrey"
+    ORANGE = "orange"
 
 
 class StateKeys(StrEnum):
