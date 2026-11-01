@@ -8,6 +8,7 @@ from config import GRAVITY, JUMP_POWER
 class Player:
     def __init__(self, x: float, y: float):
         self.pos = pygame.Vector2(x, y)
+        self.baseline_y = y  # Store the ground Y coordinate
         self.jump_z = 0.0
         self.jump_vel = 0.0
         self.is_jumping = False
@@ -27,8 +28,7 @@ class Player:
     def update(self, dt: float):
         """Update continuous movement and jump physics."""
         keys = pygame.key.get_pressed()
-        if keys[pygame.K_w] and not self.is_jumping:  # Up / vertical movement
-            self.pos.y -= self.speed * dt
+        
         if keys[pygame.K_a]:  # Left
             self.pos.x -= self.speed * dt
         if keys[pygame.K_d]:  # Right
@@ -42,6 +42,7 @@ class Player:
                 self.jump_z = 0.0
                 self.jump_vel = 0.0
                 self.is_jumping = False
+                self.pos.y = self.baseline_y  # Snap back to the exact starting Y coordinate
 
     def draw(self, screen):
         """Draw the player onto the screen, offsetting by jump height."""
