@@ -38,6 +38,7 @@ def test_lava_collision_reduces_lives():
         lava.reset()
 
     assert (
+
         player.lives == initial_lives - 1
     ), "Player should lose 1 life upon colliding with lava"
     assert not lava.active, "Lava should deactivate and reset after a collision"

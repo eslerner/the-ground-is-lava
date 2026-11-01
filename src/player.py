@@ -1,48 +1,42 @@
 """Module for the Player character class."""
 
 import pygame
-
 from data_structs import Colors
+from player_hurt import HurtState  # Or define it in the same file
 
 
 class Player:
-    """Representation of protagonist"""
-
     def __init__(self, x: float, y: float, config: dict):
         self.spawn_x = x
         self.spawn_y = y
         self.pos = pygame.Vector2(x, y)
         self.baseline_y = y
+        
+        # Jump physics state
         self.jump_z = 0.0
         self.jump_vel = 0.0
         self.is_jumping = False
-
+        
+        # Config values
         self.radius = config.get("player_radius", 40)
         self.speed = config.get("player_speed", 300.0)
         self.gravity = config.get("gravity", -1400.0)
         self.jump_power = config.get("jump_power", 520.0)
-
+        
+        # Stats & Sub-states
         self.lives = 3
         self.max_lives = 3
-
-        # Hurt / Flash state variables
-        self.is_hurt = False
-        self.hurt_timer = 0.0
-        self.hurt_duration = 1.2  # Duration of the flash and reset pause in seconds
-        self.flash_interval = 0.15  # Speed of the flashing effect
-        self.flash_elapsed = 0.0
-        self.flash_visible = True
+        self.hurt_state = HurtState()
 
     def take_hit(self):
-        """Trigger hurt state, lose a life, reset position, and pause lava."""
-        if self.is_hurt:
-            return  # Prevent multi-hits during the flash animation
-
+        """Trigger hurt state, lose a life, and reset position."""
+        if self.hurt_state.is_hurt:
+            return
+            
         self.lives -= 1
-        self.is_hurt = True
-        self.hurt_timer = self.hurt_duration
-
-        # Reset position to the middle/spawn point
+        self.hurt_state.trigger()
+        
+        # Reset position
         self.pos.x = self.spawn_x
         self.pos.y = self.spawn_y
         self.baseline_y = self.spawn_y
@@ -52,8 +46,7 @@ class Player:
 
     def handle_event(self, event):
         """Handle individual Pygame events (like jump triggers)."""
-        # Disable jumping while hurt/resetting
-        if self.is_hurt:
+        if self.hurt_state.is_hurt:
             return
 
         if (
@@ -66,17 +59,9 @@ class Player:
 
     def update(self, dt: float):
         """Update continuous movement, jump physics, and hurt timers."""
-        if self.is_hurt:
-            self.hurt_timer -= dt
-            self.flash_elapsed += dt
-            if self.flash_elapsed >= self.flash_interval:
-                self.flash_visible = not self.flash_visible
-                self.flash_elapsed = 0.0
-
-            if self.hurt_timer <= 0:
-                self.is_hurt = False
-                self.flash_visible = True
-            return  # Freeze regular movement controls while hurt/resetting
+        self.hurt_state.update(dt)
+        if self.hurt_state.is_hurt:
+            return  # Freeze movement while hurt
 
         keys = pygame.key.get_pressed()
         if keys[pygame.K_a]:  # Left
@@ -96,8 +81,8 @@ class Player:
 
     def draw(self, screen):
         """Draw the player, hiding intermittently if hurt to create a flash effect."""
-        if self.is_hurt and not self.flash_visible:
-            return  # Skip drawing this frame to flash
+        if self.hurt_state.is_hurt and not self.hurt_state.flash_visible:
+            return
 
         draw_pos = self.pos.copy()
         draw_pos.y -= self.jump_z

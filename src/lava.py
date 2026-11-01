@@ -24,7 +24,7 @@ class Lava:
 
     def update(self, dt: float, player):
         """Move lava across the screen, freezing while the player is hurt/resetting."""
-        if player.is_hurt:
+        if player.hurt_state.is_hurt:
             return  # Pause lava movement and spawning until player recovery is complete
 
         if not self.active:
@@ -39,7 +39,7 @@ class Lava:
 
     def check_collision(self, player) -> bool:
         """Check if the player hits the lava."""
-        if not self.active or player.is_hurt:
+        if not self.active or player.hurt_state.is_hurt:
             return False
 
         player_visual_y = player.pos.y - player.jump_z
