@@ -1,6 +1,7 @@
 """Module for the Player character class."""
 
 import pygame
+
 from data_structs import Colors
 
 
@@ -13,12 +14,12 @@ class Player:
         self.jump_z = 0.0
         self.jump_vel = 0.0
         self.is_jumping = False
-        
+
         self.radius = config.get("player_radius", 40)
         self.speed = config.get("player_speed", 300.0)
         self.gravity = config.get("gravity", -1400.0)
         self.jump_power = config.get("jump_power", 520.0)
-        
+
         self.lives = 3
         self.max_lives = 3
 
@@ -26,7 +27,7 @@ class Player:
         self.is_hurt = False
         self.hurt_timer = 0.0
         self.hurt_duration = 1.2  # Duration of the flash and reset pause in seconds
-        self.flash_interval = 0.15 # Speed of the flashing effect
+        self.flash_interval = 0.15  # Speed of the flashing effect
         self.flash_elapsed = 0.0
         self.flash_visible = True
 
@@ -34,11 +35,11 @@ class Player:
         """Trigger hurt state, lose a life, reset position, and pause lava."""
         if self.is_hurt:
             return  # Prevent multi-hits during the flash animation
-            
+
         self.lives -= 1
         self.is_hurt = True
         self.hurt_timer = self.hurt_duration
-        
+
         # Reset position to the middle/spawn point
         self.pos.x = self.spawn_x
         self.pos.y = self.spawn_y
@@ -69,7 +70,7 @@ class Player:
             if self.flash_elapsed >= self.flash_interval:
                 self.flash_visible = not self.flash_visible
                 self.flash_elapsed = 0.0
-            
+
             if self.hurt_timer <= 0:
                 self.is_hurt = False
                 self.flash_visible = True

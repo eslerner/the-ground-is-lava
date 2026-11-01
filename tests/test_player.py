@@ -6,6 +6,7 @@ import os
 os.environ["SDL_VIDEODRIVER"] = "dummy"
 
 import pygame
+
 from src.config_loader import load_config
 from src.player import Player
 
@@ -23,7 +24,7 @@ def test_player_jump_cycle():
     """Verify that triggering a jump cycles correctly and returns to baseline Y."""
     pygame.init()  # Initialize pygame for testing
     config = load_config()
-    
+
     # Initialize player at a known position
     start_x, start_y = 640.0, 500.0
     player = Player(start_x, start_y, config)
@@ -54,4 +55,6 @@ def test_player_jump_cycle():
     assert not player.is_jumping, "Player should have landed by now"
     assert player.jump_z == 0.0, "Jump height Z should reset to 0"
     assert player.jump_vel == 0.0, "Jump velocity should reset to 0"
-    assert player.pos.y == player.baseline_y, "Player Y position must snap back to exact baseline"
+    assert (
+        player.pos.y == player.baseline_y
+    ), "Player Y position must snap back to exact baseline"

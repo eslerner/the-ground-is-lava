@@ -1,6 +1,7 @@
 """Module for the moving lava hazard."""
 
 import pygame
+
 from data_structs import Colors
 
 
@@ -10,7 +11,7 @@ class Lava:
         self.width = config.get("lava_width", 45)
         self.height = config.get("lava_height", 50)
         self.speed = config.get("lava_speed", 400.0)
-        
+
         self.ground_y = ground_y
         self.reset()
 

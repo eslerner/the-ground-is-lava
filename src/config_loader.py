@@ -14,6 +14,6 @@ def load_config(filepath=None) -> dict:
 
     if not filepath.exists():
         raise FileNotFoundError(f"Configuration file not found at: {filepath}")
-    
+
     with open(filepath, "r") as f:
         return json.load(f)

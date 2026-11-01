@@ -1,18 +1,19 @@
 """main.py to run main game loop"""
 
 import pygame
+
+from config_loader import load_config
 from data_structs import Colors, StateKeys
 from event_handler import handle_events
-from player import Player
 from lava import Lava
-from config_loader import load_config
+from player import Player
 
 
 def init():
     pygame.init()
-    
+
     config = load_config()
-    
+
     screen = pygame.display.set_mode((config["screen_width"], config["screen_height"]))
     clock = pygame.time.Clock()
 
@@ -20,7 +21,7 @@ def init():
     height_offset = center_height * 0.33
 
     player = Player(center_width, center_height + height_offset, config)
-    lava = Lava(screen.get_width(), center_height + height_offset*1.3, config)
+    lava = Lava(screen.get_width(), center_height + height_offset * 1.3, config)
 
     state = {
         StateKeys.RUNNING: True,
@@ -47,7 +48,7 @@ def update(state, player, lava):
 def draw(screen, player, lava):
     screen.fill(Colors.BLACK)
     center_height = screen.get_height() / 2
-    
+
     pygame.draw.rect(
         screen,
         Colors.DARKGREY,
@@ -57,7 +58,7 @@ def draw(screen, player, lava):
     lava.draw(screen)
     player.draw(screen)
     player.draw_hud(screen)
-    
+
     pygame.display.flip()
 
 

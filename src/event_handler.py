@@ -1,6 +1,7 @@
 """Module to handle events in the game loop."""
 
 import pygame
+
 from data_structs import StateKeys
 
 
@@ -9,5 +10,5 @@ def handle_events(state, player):
         if event.type == pygame.QUIT:
             state[StateKeys.RUNNING] = False
             return
-        
+
         player.handle_event(event)

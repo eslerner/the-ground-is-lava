@@ -1,14 +1,15 @@
 """Unit tests for Lava hazard collision mechanics."""
 
 import os
+
 import pygame
 
 # Run Pygame in headless mode (no physical display required)
 os.environ["SDL_VIDEODRIVER"] = "dummy"
 
 from config_loader import load_config
-from player import Player
 from lava import Lava
+from player import Player
 
 
 def test_lava_collision_reduces_lives():
@@ -25,7 +26,7 @@ def test_lava_collision_reduces_lives():
     # Force lava to be active and positioned directly on top of the player
     lava.active = True
     lava.x = player.pos.x - (lava.width / 2)  # Align X so they overlap
-    lava.y = ground_y - lava.height          # Place on ground level
+    lava.y = ground_y - lava.height  # Place on ground level
 
     # Initial lives check
     initial_lives = player.lives
@@ -36,5 +37,7 @@ def test_lava_collision_reduces_lives():
         player.lives -= 1
         lava.reset()
 
-    assert player.lives == initial_lives - 1, "Player should lose 1 life upon colliding with lava"
+    assert (
+        player.lives == initial_lives - 1
+    ), "Player should lose 1 life upon colliding with lava"
     assert not lava.active, "Lava should deactivate and reset after a collision"

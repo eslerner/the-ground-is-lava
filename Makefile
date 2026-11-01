@@ -8,7 +8,9 @@ activate:
 
 quality:
 	python3 -m uv run ruff check
-	python3 -m uv run ruff format
+	python3 -m uv run black .
+	python3 -m uv run isort .
+	python3 -m uv run pylint .
 
 test:
 	python3 -m uv run pytest
