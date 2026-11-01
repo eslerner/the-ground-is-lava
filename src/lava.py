@@ -7,10 +7,9 @@ from data_structs import Colors
 class Lava:
     def __init__(self, screen_width: int, ground_y: float, config: dict):
         self.screen_width = screen_width
-        
-        self.width = config.get("lava_width", 40)
+        self.width = config.get("lava_width", 45)
         self.height = config.get("lava_height", 50)
-        self.speed = config.get("lava_speed", 350.0)
+        self.speed = config.get("lava_speed", 400.0)
         
         self.ground_y = ground_y
         self.reset()
@@ -20,10 +19,13 @@ class Lava:
         self.x = -self.width - 100
         self.y = self.ground_y - self.height
         self.active = False
-        self.spawn_timer = 2.5  # Seconds between lava waves
+        self.spawn_timer = 2.5
 
-    def update(self, dt: float):
-        """Move lava across the screen from left to right."""
+    def update(self, dt: float, player):
+        """Move lava across the screen, freezing while the player is hurt/resetting."""
+        if player.is_hurt:
+            return  # Pause lava movement and spawning until player recovery is complete
+
         if not self.active:
             self.spawn_timer -= dt
             if self.spawn_timer <= 0:
@@ -31,19 +33,16 @@ class Lava:
                 self.x = -self.width
         else:
             self.x += self.speed * dt
-            # Reset if it scrolls past the right side of the screen
             if self.x > self.screen_width:
                 self.reset()
 
     def check_collision(self, player) -> bool:
-        """Check if the player hits the lava, taking jump height into account."""
-        if not self.active:
+        """Check if the player hits the lava."""
+        if not self.active or player.is_hurt:
             return False
 
-        # Player's visual Y position factoring in their jump height (jump_z)
         player_visual_y = player.pos.y - player.jump_z
 
-        # Player bounding box (circle approximated as a rect)
         player_rect = pygame.Rect(
             player.pos.x - player.radius,
             player_visual_y - player.radius,
@@ -51,7 +50,6 @@ class Lava:
             player.radius * 2,
         )
 
-        # Lava bounding box
         lava_rect = pygame.Rect(self.x, self.y, self.width, self.height)
 
         return player_rect.colliderect(lava_rect)

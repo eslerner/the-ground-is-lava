@@ -33,12 +33,12 @@ def init():
 def update(state, player, lava):
     dt = state[StateKeys.DT]
     player.update(dt)
-    lava.update(dt)
+    lava.update(dt, player)
 
-    # Check collision between player and lava
+    # Check collision
     if lava.check_collision(player):
-        player.lives -= 1
-        lava.reset()  # Reset lava position after a hit so it doesn't multi-hit instantly
+        player.take_hit()
+        lava.reset()  # Send lava back so it waits for the reset animation
         if player.lives <= 0:
             print("Game Over!")
             state[StateKeys.RUNNING] = False
@@ -70,7 +70,7 @@ def main():
         update(state, player, lava)
         draw(screen, player, lava)
 
-        state[StateKeys.DT] = clock.tick(fps) / 1000  # fps
+        state[StateKeys.DT] = clock.tick(fps) / 1000
 
     pygame.quit()
 
