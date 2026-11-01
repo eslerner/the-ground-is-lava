@@ -1,8 +1,9 @@
 """Module for the Player character class."""
 
 import pygame
+
 from data_structs import Colors
-from player_hurt import HurtState  # Or define it in the same file
+from player_hurt import HurtState
 
 
 class Player:
@@ -11,18 +12,18 @@ class Player:
         self.spawn_y = y
         self.pos = pygame.Vector2(x, y)
         self.baseline_y = y
-        
+
         # Jump physics state
         self.jump_z = 0.0
         self.jump_vel = 0.0
         self.is_jumping = False
-        
+
         # Config values
         self.radius = config.get("player_radius", 40)
         self.speed = config.get("player_speed", 300.0)
         self.gravity = config.get("gravity", -1400.0)
         self.jump_power = config.get("jump_power", 520.0)
-        
+
         # Stats & Sub-states
         self.lives = 3
         self.max_lives = 3
@@ -32,10 +33,10 @@ class Player:
         """Trigger hurt state, lose a life, and reset position."""
         if self.hurt_state.is_hurt:
             return
-            
+
         self.lives -= 1
         self.hurt_state.trigger()
-        
+
         # Reset position
         self.pos.x = self.spawn_x
         self.pos.y = self.spawn_y
