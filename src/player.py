@@ -6,6 +6,8 @@ from data_structs import Colors
 
 
 class Player:
+    """Representation of protagonist"""
+
     def __init__(self, x: float, y: float, config: dict):
         self.spawn_x = x
         self.spawn_y = y
