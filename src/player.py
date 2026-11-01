@@ -2,20 +2,21 @@
 
 import pygame
 from data_structs import Colors
-from config import GRAVITY, JUMP_POWER
 
 
 class Player:
-    def __init__(self, x: float, y: float):
+    def __init__(self, x: float, y: float, config: dict):
         self.pos = pygame.Vector2(x, y)
-        self.baseline_y = y  # Store the ground Y coordinate
+        self.baseline_y = y
         self.jump_z = 0.0
         self.jump_vel = 0.0
         self.is_jumping = False
-        self.radius = 40
-        self.speed = 300.0
         
-        # Lives system configuration
+        self.radius = config.get("player_radius", 40)
+        self.speed = config.get("player_speed", 300.0)
+        self.gravity = config.get("gravity", -1400.0)      # Negative pulls down
+        self.jump_power = config.get("jump_power", 520.0)  # Positive launches up
+        
         self.lives = 3
         self.max_lives = 3
 
@@ -27,7 +28,7 @@ class Player:
             and not self.is_jumping
         ):
             self.is_jumping = True
-            self.jump_vel = JUMP_POWER
+            self.jump_vel = self.jump_power  # Starts positive (upward)
 
     def update(self, dt: float):
         """Update continuous movement and jump physics."""
@@ -39,18 +40,21 @@ class Player:
 
         # Jump physics
         if self.is_jumping:
-            self.jump_vel += GRAVITY * dt
+            # Gravity is negative, so it steadily reduces jump_vel
+            self.jump_vel += self.gravity * dt
             self.jump_z += self.jump_vel * dt
+            
+            # When jump_z drops back down to 0 or below, the jump is over
             if self.jump_z <= 0:
                 self.jump_z = 0.0
                 self.jump_vel = 0.0
                 self.is_jumping = False
-                self.pos.y = self.baseline_y  # Snap back to exact starting Y
+                self.pos.y = self.baseline_y
 
     def draw(self, screen):
         """Draw the player onto the screen, offsetting by jump height."""
         draw_pos = self.pos.copy()
-        draw_pos.y -= self.jump_z
+        draw_pos.y -= self.jump_z  # Subtracting positive jump_z moves the circle UP
         pygame.draw.circle(screen, Colors.RED, draw_pos, self.radius)
 
     def draw_hud(self, screen):
@@ -58,7 +62,5 @@ class Player:
         for i in range(self.max_lives):
             x = 30 + (i * 45)
             y = 35
-            
             color = Colors.RED if i < self.lives else Colors.DARKGREY
-            
             pygame.draw.circle(screen, color, (x, y), 14)
