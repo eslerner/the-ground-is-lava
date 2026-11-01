@@ -7,3 +7,6 @@ Pygame example of a classic childhood game.
 3. Ensure you have `make` available. 
 4. `make run`
 If done correctly, the game should appear.
+
+## Testing
+Run `make test` to run unit tests.
