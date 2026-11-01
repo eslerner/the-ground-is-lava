@@ -7,6 +7,8 @@ from player_hurt import HurtState
 
 
 class Player:
+    """Class to instantiate a player in the game."""
+
     def __init__(self, x: float, y: float, config: dict):
         self.spawn_x = x
         self.spawn_y = y

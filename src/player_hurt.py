@@ -1,4 +1,9 @@
+"""Module for managing the hurt state of a player."""
+
+
 class HurtState:
+    """Class to store information related to player hurt state + animation."""
+
     def __init__(self, duration: float = 1.2, flash_interval: float = 0.15):
         self.is_hurt = False
         self.timer = 0.0

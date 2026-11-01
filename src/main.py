@@ -10,6 +10,7 @@ from player import Player
 
 
 def init():
+    """Initial setup of game vars."""
     pygame.init()
 
     config = load_config()
