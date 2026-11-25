@@ -3,6 +3,7 @@
 import pygame
 
 from data_structs import Colors
+from hud import HeadsUpDisplay
 from player_hurt import HurtState
 
 
@@ -30,6 +31,7 @@ class Player:
         self.lives = 3
         self.max_lives = 3
         self.hurt_state = HurtState()
+        self.hud = HeadsUpDisplay()
 
     def take_hit(self):
         """Trigger hurt state, lose a life, and reset position."""
@@ -96,5 +98,6 @@ class Player:
         for i in range(self.max_lives):
             x = 30 + (i * 45)
             y = 35
-            color = Colors.RED if i < self.lives else Colors.DARKGREY
-            pygame.draw.circle(screen, color, (x, y), 14)
+            img = self.hud.heart_img if i < self.lives else self.hud.empty_heart_img
+            rect = img.get_rect(center=(x, y))
+            screen.blit(img, rect)
