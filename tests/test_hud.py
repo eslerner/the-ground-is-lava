@@ -16,6 +16,18 @@ def _init_headless_pygame() -> pygame.Surface:
     return pygame.display.set_mode((1280, 720))
 
 
+def _has_non_black_pixels(screen: pygame.Surface) -> bool:
+    """Return True if any pixel on the screen is not pure black."""
+    rect = pygame.Rect(0, 0, screen.get_width(), screen.get_height())
+    return pygame.transform.threshold(
+        dest_surface=None,
+        surface=screen,
+        search_color=(0, 0, 0),
+        threshold=(0, 0, 0, 0),
+        set_behavior=0,
+    ) < (rect.width * rect.height)
+
+
 def test_hud_initialization_and_assets():
     """Verify HUD initializes with full lives and properly scaled heart surfaces."""
     _init_headless_pygame()
@@ -23,6 +35,7 @@ def test_hud_initialization_and_assets():
 
     assert hud.max_lives == 3
     assert hud.lives == 3
+    assert hud.game_over_timer == 0.0
     assert hud.heart_img.get_size() == (28, 28)
     assert hud.empty_heart_img.get_size() == (28, 28)
     assert hud.empty_heart_img.get_alpha() == 80
@@ -44,15 +57,69 @@ def test_hud_lose_life_and_floor():
     assert hud.lives == 0
 
 
+def test_hud_game_over_timer_and_reset():
+    """Verify trigger_game_over starts the 10s countdown, clamps at 0, and reset restores state."""
+    _init_headless_pygame()
+    hud = HeadsUpDisplay(max_lives=3)
+    hud.lose_life()
+    hud.game_over_duration = 10
+    hud.trigger_game_over()
+    assert hud.game_over_timer == hud.game_over_duration
+
+    # Advance 4 seconds
+    hud.update(4.0)
+    assert hud.game_over_timer == hud.game_over_duration - 4.0
+
+    # Advance past remaining duration to verify it clamps cleanly at 0.0
+    hud.update(10.0)
+    assert hud.game_over_timer == 0.0
+
+    # Reset should restore full lives and clear the timer
+    hud.trigger_game_over()
+    hud.reset()
+    assert hud.lives == 3
+    assert hud.game_over_timer == 0.0
+
+
 def test_hud_draw_renders_hearts():
     """Verify draw() blits heart icons onto the screen surface at expected coordinates."""
     screen = _init_headless_pygame()
-    screen.fill((0, 0, 0))  # Start with a solid black background
+    screen.fill((0, 0, 0))
     hud = HeadsUpDisplay(max_lives=3)
-    hud.lose_life()  # 2 full hearts, 1 empty heart
+    hud.lose_life()
 
     hud.draw(screen)
 
-    # Confirm non-black pixels were drawn at the center of the first heart (30, 35)
     drawn_pixel = screen.get_at((30, 35))
     assert (drawn_pixel.r, drawn_pixel.g, drawn_pixel.b) != (0, 0, 0)
+
+
+def test_hud_draw_overlay_phases():
+    """Verify draw_overlay renders text in START, active GAME_OVER, and expired GAME_OVER phases."""
+    screen = _init_headless_pygame()
+    hud = HeadsUpDisplay()
+
+    # 1. START phase should draw "PRESS SPACE TO PLAY"
+    screen.fill((0, 0, 0))
+    hud.draw_overlay(screen, "START")
+    assert _has_non_black_pixels(screen), "START overlay should draw prompt text"
+
+    # 2. GAME_OVER with active timer should draw fading "GAME OVER"
+    screen.fill((0, 0, 0))
+    hud.trigger_game_over()
+    hud.update(2.0)
+    hud.draw_overlay(screen, "GAME_OVER")
+    assert _has_non_black_pixels(screen), "Active GAME_OVER overlay should draw text"
+
+    # 3. GAME_OVER after 10s elapsed should draw "PRESS SPACE TO PLAY"
+    screen.fill((0, 0, 0))
+    hud.update(10.0)
+    hud.draw_overlay(screen, "GAME_OVER")
+    assert _has_non_black_pixels(
+        screen
+    ), "Expired GAME_OVER overlay should draw restart prompt"
+
+    # 4. PLAYING phase should draw nothing
+    screen.fill((0, 0, 0))
+    hud.draw_overlay(screen, "PLAYING")
+    assert not _has_non_black_pixels(screen), "PLAYING phase should not draw an overlay"

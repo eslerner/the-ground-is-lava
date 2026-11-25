@@ -36,29 +36,37 @@ def init():
     state = {
         StateKeys.RUNNING: True,
         StateKeys.DT: 0.0,
+        "phase": "START",
     }
 
     return screen, clock, state, player, lava, config
 
 
 def update(state, player, lava, arena_width: float):
-    """Update the game when events happen."""
+    """Update the game based on current phase."""
     dt = state[StateKeys.DT]
+
+    if state["phase"] == "GAME_OVER":
+        player.hud.update(dt)
+        return
+
+    if state["phase"] != "PLAYING":
+        return
+
     player.update(dt)
     clamp_to_bounds(player, arena_width)
     lava.update(dt, player)
 
-    # Check collision
     if lava.check_collision(player):
         player.take_hit()
-        lava.reset()  # Send lava back so it waits for the reset animation
+        lava.reset()
         if player.lives <= 0:
-            print("Game Over!")
-            state[StateKeys.RUNNING] = False
+            state["phase"] = "GAME_OVER"
+            player.hud.trigger_game_over()
 
 
-def draw(screen, player, lava):
-    """Draw the items on screen."""
+def draw(screen, state, player, lava):
+    """Draw the items and UI overlays on screen."""
     screen.fill(Colors.BLACK)
     width, height = screen.get_size()
     center_height = height / 2
@@ -72,6 +80,7 @@ def draw(screen, player, lava):
     lava.draw(screen)
     player.draw(screen)
     player.draw_hud(screen)
+    player.hud.draw_overlay(screen, state["phase"])
 
     pygame.display.flip()
 
@@ -82,9 +91,9 @@ def main():
     fps = config.get("fps", 60)
 
     while state[StateKeys.RUNNING]:
-        handle_events(state, player)
+        handle_events(state, player, lava)
         update(state, player, lava, screen.get_width())
-        draw(screen, player, lava)
+        draw(screen, state, player, lava)
 
         state[StateKeys.DT] = clock.tick(fps) / 1000
 

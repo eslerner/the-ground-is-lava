@@ -84,3 +84,10 @@ class Player:
     def draw_hud(self, screen):
         """Delegate HUD rendering to HeadsUpDisplay."""
         self.hud.draw(screen)
+
+    def reset(self):
+        """Reset player position, states, and HUD lives for a new round."""
+        self.pos.update(self.config.spawn_pos)
+        self.jump.reset()
+        self.hurt_state = HurtState()
+        self.hud.reset()

@@ -5,11 +5,31 @@ import pygame
 from data_structs import StateKeys
 
 
-def handle_events(state, player):
-    """Event handler."""
+def handle_events(state, player, lava):
+    """Route Pygame events based on the current game phase."""
     for event in pygame.event.get():
         if event.type == pygame.QUIT:
             state[StateKeys.RUNNING] = False
             return
 
-        player.handle_event(event)
+        if event.type == pygame.KEYDOWN:
+            if event.key == pygame.K_ESCAPE:
+                state[StateKeys.RUNNING] = False
+                return
+
+            if event.key == pygame.K_SPACE:
+                _handle_space_press(state, player, lava)
+                continue
+
+        if state["phase"] == "PLAYING":
+            player.handle_event(event)
+
+
+def _handle_space_press(state, player, lava):
+    """Start the game from the title prompt or restart after Game Over."""
+    if state["phase"] == "START":
+        state["phase"] = "PLAYING"
+    elif state["phase"] == "GAME_OVER" and player.hud.game_over_timer <= 0:
+        player.reset()
+        lava.reset()
+        state["phase"] = "PLAYING"
