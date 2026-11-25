@@ -53,14 +53,17 @@ class Player:
             return  # Freeze movement while hurt
 
         keys = pygame.key.get_pressed()
+        is_crouching = keys[pygame.K_s] and not self.jump.is_jumping
+
         move_dir = 0
-        if keys[pygame.K_a]:  # Left
-            move_dir -= 1
-        if keys[pygame.K_d]:  # Right
-            move_dir += 1
+        if not is_crouching:
+            if keys[pygame.K_a]:  # Left
+                move_dir -= 1
+            if keys[pygame.K_d]:  # Right
+                move_dir += 1
 
         self.pos.x += move_dir * self.config.speed * dt
-        self.anim.update(dt, move_dir)
+        self.anim.update(dt, move_dir, is_crouching)
 
         if self.jump.update(dt):
             self.pos.y = self.config.spawn_pos.y
@@ -74,7 +77,8 @@ class Player:
         draw_pos.y -= self.jump.z
 
         frame = self.anim.get_current_frame()
-        rect = frame.get_rect(center=(int(draw_pos.x), int(draw_pos.y)))
+        foot_y = int(draw_pos.y + self.config.radius)
+        rect = frame.get_rect(midbottom=(int(draw_pos.x), foot_y))
         screen.blit(frame, rect)
 
     def draw_hud(self, screen):

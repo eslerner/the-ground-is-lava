@@ -1,8 +1,8 @@
 """Module for managing the states of a player."""
 
-from pathlib import Path
-
 import pygame
+
+from sprites import PlayerSprites
 
 
 class HurtState:
@@ -75,40 +75,43 @@ class JumpState:
 
 
 class AnimationState:
-    """Loads, flips, and cycles through character walk frames."""
+    """Cycles through character walk and crouch frames based on movement state."""
 
     def __init__(self, target_size: tuple[int, int], frame_duration: float = 0.1):
-        base_dir = Path(__file__).resolve().parent.parent
-        img_dir = base_dir / "assets" / "images"
-
-        self.right_frames: list[pygame.Surface] = []
-        self.left_frames: list[pygame.Surface] = []
-
-        for i in range(1, 9):
-            raw_img = pygame.image.load(img_dir / f"w_r_{i}.png").convert_alpha()
-            scaled = pygame.transform.smoothscale(raw_img, target_size)
-            self.right_frames.append(scaled)
-            self.left_frames.append(pygame.transform.flip(scaled, True, False))
-
+        self.sprites = PlayerSprites.load(target_size)
         self.frame_index = 0
         self.timer = 0.0
         self.frame_duration = frame_duration
         self.facing_right = True
+        self.is_crouching = False
 
-    def update(self, dt: float, move_dir: int):
-        """Advance animation timer when moving, or reset to idle frame (0) when stopped."""
-        if move_dir == 0:
+    def update(self, dt: float, move_dir: int, is_crouching: bool = False):
+        """Update crouch state, facing direction, and walk animation frame."""
+        self.is_crouching = is_crouching
+
+        if move_dir != 0:
+            self.facing_right = move_dir > 0
+
+        if is_crouching or move_dir == 0:
             self.frame_index = 0
             self.timer = 0.0
             return
 
-        self.facing_right = move_dir > 0
         self.timer += dt
         if self.timer >= self.frame_duration:
             self.timer -= self.frame_duration
-            self.frame_index = (self.frame_index + 1) % len(self.right_frames)
+            self.frame_index = (self.frame_index + 1) % len(self.sprites.walk_right)
 
     def get_current_frame(self) -> pygame.Surface:
-        """Return the active surface based on direction and current frame index."""
-        frames = self.right_frames if self.facing_right else self.left_frames
+        """Return the active surface based on crouch state, direction, and frame index."""
+        if self.is_crouching:
+            return (
+                self.sprites.crouch_right
+                if self.facing_right
+                else self.sprites.crouch_left
+            )
+
+        frames = (
+            self.sprites.walk_right if self.facing_right else self.sprites.walk_left
+        )
         return frames[self.frame_index]
