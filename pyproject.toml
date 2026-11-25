@@ -34,4 +34,5 @@ extension-pkg-allow-list = ["pygame"]
 disable = [
     "wrong-import-position",
     "import-error",
+    "invalid-name",
 ]

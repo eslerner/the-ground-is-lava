@@ -4,6 +4,8 @@ from enum import StrEnum
 
 
 class Colors(StrEnum):
+    """Named colors."""
+
     BLACK = "black"
     RED = "red"
     DARKGREY = "darkgrey"
@@ -11,6 +13,8 @@ class Colors(StrEnum):
 
 
 class StateKeys(StrEnum):
+    """Named states."""
+
     RUNNING = "running"
     DT = "dt"
     PLAYER_POS = "player_pos"

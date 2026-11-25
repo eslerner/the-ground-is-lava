@@ -2,7 +2,7 @@
 
 import pygame
 
-from config_loader import load_config
+from configs import load_config
 from data_structs import Colors, StateKeys
 from event_handler import handle_events
 from lava import Lava
@@ -33,6 +33,7 @@ def init():
 
 
 def update(state, player, lava):
+    """Update thet game when events happen."""
     dt = state[StateKeys.DT]
     player.update(dt)
     lava.update(dt, player)
@@ -41,12 +42,13 @@ def update(state, player, lava):
     if lava.check_collision(player):
         player.take_hit()
         lava.reset()  # Send lava back so it waits for the reset animation
-        if player.lives <= 0:
+        if player.hud.lives <= 0:
             print("Game Over!")
             state[StateKeys.RUNNING] = False
 
 
 def draw(screen, player, lava):
+    """Draw the items on screen."""
     screen.fill(Colors.BLACK)
     center_height = screen.get_height() / 2
 
@@ -64,6 +66,7 @@ def draw(screen, player, lava):
 
 
 def main():
+    """Main game loop."""
     screen, clock, state, player, lava, config = init()
     fps = config.get("fps", 60)
 

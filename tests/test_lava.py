@@ -7,7 +7,7 @@ import pygame
 # Run Pygame in headless mode (no physical display required)
 os.environ["SDL_VIDEODRIVER"] = "dummy"
 
-from config_loader import load_config
+from configs import load_config
 from lava import Lava
 from player import Player
 

@@ -7,7 +7,7 @@ activate:
 	./.venv/Scripts/activate
 
 quality:
-	python3 -m uv run ruff check
+	python3 -m uv run ruff check --fix
 	python3 -m uv run black .
 	python3 -m uv run isort .
 	python3 -m uv run pylint .

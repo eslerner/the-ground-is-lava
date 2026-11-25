@@ -7,7 +7,7 @@ os.environ["SDL_VIDEODRIVER"] = "dummy"
 
 import pygame
 
-from src.config_loader import load_config
+from src.configs import load_config
 from src.player import Player
 
 

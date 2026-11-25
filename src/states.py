@@ -1,4 +1,4 @@
-"""Module for managing the hurt state of a player."""
+"""Module for managing the states of a player."""
 
 
 class HurtState:
@@ -33,3 +33,38 @@ class HurtState:
         if self.timer <= 0:
             self.is_hurt = False
             self.flash_visible = True
+
+
+class JumpState:
+    """Encapsulates vertical jump height, velocity, and physics."""
+
+    def __init__(self, gravity: float, jump_power: float):
+        self.gravity = gravity
+        self.jump_power = jump_power
+        self.z = 0.0
+        self.vel = 0.0
+        self.is_jumping = False
+
+    def trigger(self):
+        """Start a jump if not already airborne."""
+        if not self.is_jumping:
+            self.is_jumping = True
+            self.vel = self.jump_power
+
+    def reset(self):
+        """Reset jump state back to the ground."""
+        self.z = 0.0
+        self.vel = 0.0
+        self.is_jumping = False
+
+    def update(self, dt: float) -> bool:
+        """Advance jump physics. Returns True on the frame the player lands."""
+        if not self.is_jumping:
+            return False
+
+        self.vel += self.gravity * dt
+        self.z += self.vel * dt
+        if self.z <= 0:
+            self.reset()
+            return True
+        return False
