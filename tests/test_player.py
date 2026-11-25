@@ -22,7 +22,8 @@ def test_config_loading():
 
 def test_player_jump_cycle():
     """Verify that triggering a jump cycles correctly and returns to baseline Y."""
-    pygame.init()  # Initialize pygame for testing
+    pygame.init()
+    pygame.display.set_mode((1, 1))  # Required for .convert_alpha() in HeadsUpDisplay
     config = load_config()
 
     # Initialize player at a known position
@@ -30,8 +31,8 @@ def test_player_jump_cycle():
     player = Player(start_x, start_y, config)
 
     # Initial state checks
-    assert not player.is_jumping
-    assert player.jump_z == 0.0
+    assert not player.jump.is_jumping
+    assert player.jump.z == 0.0
     assert player.pos.y == start_y
 
     # Simulate pressing the 'W' key
@@ -39,22 +40,22 @@ def test_player_jump_cycle():
     player.handle_event(jump_event)
 
     # Verify jump triggered
-    assert player.is_jumping
-    assert player.jump_vel == config["jump_power"]
+    assert player.jump.is_jumping
+    assert player.jump.vel == config["jump_power"]
 
     # Simulate game frames (60 FPS) until the jump finishes
     dt = 1.0 / 60.0
     max_frames = 150  # Safety limit to prevent infinite loops if physics break
     frames_run = 0
 
-    while player.is_jumping and frames_run < max_frames:
+    while player.jump.is_jumping and frames_run < max_frames:
         player.update(dt)
         frames_run += 1
 
     # Verify the jump concluded cleanly
-    assert not player.is_jumping, "Player should have landed by now"
-    assert player.jump_z == 0.0, "Jump height Z should reset to 0"
-    assert player.jump_vel == 0.0, "Jump velocity should reset to 0"
+    assert not player.jump.is_jumping, "Player should have landed by now"
+    assert player.jump.z == 0.0, "Jump height Z should reset to 0"
+    assert player.jump.vel == 0.0, "Jump velocity should reset to 0"
     assert (
-        player.pos.y == player.baseline_y
+        player.pos.y == player.config.spawn_pos.y
     ), "Player Y position must snap back to exact baseline"

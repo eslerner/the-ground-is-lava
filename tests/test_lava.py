@@ -15,6 +15,7 @@ from player import Player
 def test_lava_collision_reduces_lives():
     """Verify that when active lava collides with a ground-level player, a life is lost."""
     pygame.init()
+    pygame.display.set_mode((1, 1))  # Required for .convert_alpha() in HeadsUpDisplay
     config = load_config()
 
     screen_width = config.get("screen_width", 1280)
@@ -25,19 +26,19 @@ def test_lava_collision_reduces_lives():
 
     # Force lava to be active and positioned directly on top of the player
     lava.active = True
-    lava.x = player.pos.x - (lava.width / 2)  # Align X so they overlap
-    lava.y = ground_y - lava.height  # Place on ground level
+    lava.x = player.pos.x - (lava.config.width / 2)
+    lava.rect.topleft = (int(lava.x), int(ground_y - lava.config.height))
 
     # Initial lives check
-    initial_lives = player.lives
+    initial_lives = player.hud.lives
     assert initial_lives > 0
 
-    # Check collision and simulate life subtraction (matching main.py loop logic)
+    # Check collision and trigger player hit logic
     if lava.check_collision(player):
-        player.lives -= 1
+        player.take_hit()
         lava.reset()
 
     assert (
-        player.lives == initial_lives - 1
+        player.hud.lives == initial_lives - 1
     ), "Player should lose 1 life upon colliding with lava"
     assert not lava.active, "Lava should deactivate and reset after a collision"
