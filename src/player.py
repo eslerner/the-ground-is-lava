@@ -3,9 +3,8 @@
 import pygame
 
 from configs import PlayerConfig
-from data_structs import Colors
 from hud import HeadsUpDisplay
-from states import HurtState, JumpState
+from states import AnimationState, HurtState, JumpState
 
 
 class Player:
@@ -16,9 +15,16 @@ class Player:
         self.pos = self.config.spawn_pos.copy()
 
         # Sub-states & UI
+        sprite_size = (self.config.radius * 2, self.config.radius * 2)
+        self.anim = AnimationState(sprite_size)
         self.jump = JumpState(self.config.gravity, self.config.jump_power)
         self.hurt_state = HurtState()
         self.hud = HeadsUpDisplay()
+
+    @property
+    def lives(self) -> int:
+        """Return current player lives from the HUD."""
+        return self.hud.lives
 
     def take_hit(self):
         """Trigger hurt state, lose a life, and reset position."""
@@ -47,10 +53,14 @@ class Player:
             return  # Freeze movement while hurt
 
         keys = pygame.key.get_pressed()
+        move_dir = 0
         if keys[pygame.K_a]:  # Left
-            self.pos.x -= self.config.speed * dt
+            move_dir -= 1
         if keys[pygame.K_d]:  # Right
-            self.pos.x += self.config.speed * dt
+            move_dir += 1
+
+        self.pos.x += move_dir * self.config.speed * dt
+        self.anim.update(dt, move_dir)
 
         if self.jump.update(dt):
             self.pos.y = self.config.spawn_pos.y
@@ -62,7 +72,10 @@ class Player:
 
         draw_pos = self.pos.copy()
         draw_pos.y -= self.jump.z
-        pygame.draw.circle(screen, Colors.RED, draw_pos, self.config.radius)
+
+        frame = self.anim.get_current_frame()
+        rect = frame.get_rect(center=(int(draw_pos.x), int(draw_pos.y)))
+        screen.blit(frame, rect)
 
     def draw_hud(self, screen):
         """Delegate HUD rendering to HeadsUpDisplay."""
