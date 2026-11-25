@@ -9,20 +9,29 @@ from lava import Lava
 from player import Player
 
 
+def clamp_to_bounds(player: Player, arena_width: float):
+    """Keep the player's horizontal position within the playable arena width."""
+    min_x = player.config.radius
+    max_x = arena_width - player.config.radius
+    player.pos.x = max(min_x, min(player.pos.x, max_x))
+
+
 def init():
     """Initial setup of game vars."""
     pygame.init()
 
     config = load_config()
+    screen_width = config["screen_width"]
+    screen_height = config["screen_height"]
 
-    screen = pygame.display.set_mode((config["screen_width"], config["screen_height"]))
+    screen = pygame.display.set_mode((screen_width, screen_height))
     clock = pygame.time.Clock()
 
-    center_width, center_height = screen.get_width() / 2, screen.get_height() / 2
+    center_width, center_height = screen_width / 2, screen_height / 2
     height_offset = center_height * 0.33
 
     player = Player(center_width, center_height + height_offset, config)
-    lava = Lava(screen.get_width(), center_height + height_offset * 1.3, config)
+    lava = Lava(screen_width, center_height + height_offset * 1.3, config)
 
     state = {
         StateKeys.RUNNING: True,
@@ -32,17 +41,18 @@ def init():
     return screen, clock, state, player, lava, config
 
 
-def update(state, player, lava):
-    """Update thet game when events happen."""
+def update(state, player, lava, arena_width: float):
+    """Update the game when events happen."""
     dt = state[StateKeys.DT]
     player.update(dt)
+    clamp_to_bounds(player, arena_width)
     lava.update(dt, player)
 
     # Check collision
     if lava.check_collision(player):
         player.take_hit()
         lava.reset()  # Send lava back so it waits for the reset animation
-        if player.hud.lives <= 0:
+        if player.lives <= 0:
             print("Game Over!")
             state[StateKeys.RUNNING] = False
 
@@ -50,12 +60,13 @@ def update(state, player, lava):
 def draw(screen, player, lava):
     """Draw the items on screen."""
     screen.fill(Colors.BLACK)
-    center_height = screen.get_height() / 2
+    width, height = screen.get_size()
+    center_height = height / 2
 
     pygame.draw.rect(
         screen,
         Colors.DARKGREY,
-        pygame.Rect(0, center_height, screen.get_width(), center_height),
+        pygame.Rect(0, center_height, width, center_height),
     )
 
     lava.draw(screen)
@@ -72,7 +83,7 @@ def main():
 
     while state[StateKeys.RUNNING]:
         handle_events(state, player)
-        update(state, player, lava)
+        update(state, player, lava, screen.get_width())
         draw(screen, player, lava)
 
         state[StateKeys.DT] = clock.tick(fps) / 1000
