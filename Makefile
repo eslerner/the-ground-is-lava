@@ -18,5 +18,10 @@ test:
 install:
 	python3 -m pip install -r requirements.txt
 
-web:
+web-build:
 	python3 -m pygbag --build ./src
+	python3 -c "import shutil; shutil.rmtree('web/public/game-build', ignore_errors=True)"
+	python3 -c "import shutil; shutil.move('src/build/web', 'web/public/game-build')"
+
+web-run:
+	cd web && npm run dev
