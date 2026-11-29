@@ -1,6 +1,8 @@
 """main.py to run main game loop"""
 
 import asyncio
+import json
+import sys
 
 import pygame
 
@@ -85,6 +87,15 @@ def draw(screen, state, player, lava):
     player.hud.draw_overlay(screen, state["phase"])
 
     pygame.display.flip()
+
+
+def send_score_to_react(score: int):
+    """ "Send score from pygame to react."""
+    if sys.platform == "emscripten":
+        import platform  # pylint: disable=import-outside-toplevel
+
+        payload = json.dumps({"type": "GAME_OVER", "score": score})
+        platform.window.parent.postMessage(payload, "*")
 
 
 async def main():
