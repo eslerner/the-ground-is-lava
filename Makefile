@@ -17,3 +17,6 @@ test:
 
 install:
 	python3 -m pip install -r requirements.txt
+
+web:
+	python3 -m pygbag --build ./src
