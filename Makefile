@@ -24,4 +24,4 @@ web-build:
 	python3 -c "import shutil; shutil.move('src/build/web', 'web/public/game-build')"
 
 web-run:
-	cd web && npm run dev
+	npm --prefix web run dev
