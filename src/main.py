@@ -1,5 +1,7 @@
 """main.py to run main game loop"""
 
+import asyncio
+
 import pygame
 
 from configs import load_config
@@ -85,7 +87,7 @@ def draw(screen, state, player, lava):
     pygame.display.flip()
 
 
-def main():
+async def main():
     """Main game loop."""
     screen, clock, state, player, lava, config = init()
     fps = config.get("fps", 60)
@@ -95,10 +97,11 @@ def main():
         update(state, player, lava, screen.get_width())
         draw(screen, state, player, lava)
 
+        await asyncio.sleep(0)
         state[StateKeys.DT] = clock.tick(fps) / 1000
 
     pygame.quit()
 
 
 if __name__ == "__main__":
-    main()
+    asyncio.run(main())
