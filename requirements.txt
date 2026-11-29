@@ -4,3 +4,4 @@ mypy
 pygame
 pylint
 pytest
+pygbag
