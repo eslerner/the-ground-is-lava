@@ -18,8 +18,8 @@ class PlayerSprites:
     @classmethod
     def load(cls, target_size: tuple[int, int]) -> "PlayerSprites":
         """Load walk cycle and crouch images from assets/images and pre-flip them."""
-        base_dir = Path(__file__).resolve().parent.parent
-        img_dir = base_dir / "assets" / "images"
+        current_dir = Path(__file__).resolve().parent
+        img_dir = current_dir / "assets" / "images"
 
         walk_right: list[pygame.Surface] = []
         walk_left: list[pygame.Surface] = []

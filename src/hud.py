@@ -17,8 +17,8 @@ class HeadsUpDisplay:
         self.lives = max_lives
         self.game_over_timer = 0.0
 
-        base_dir = Path(__file__).resolve().parent.parent
-        heart_path = base_dir / "assets" / "images" / "heart.png"
+        current_dir = Path(__file__).resolve().parent
+        heart_path = current_dir / "assets" / "images" / "heart.png"
 
         raw_heart = pygame.image.load(heart_path).convert_alpha()
         self.heart_img = pygame.transform.smoothscale(raw_heart, (28, 28))

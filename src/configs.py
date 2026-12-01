@@ -11,7 +11,7 @@ def load_config(filepath=None) -> dict:
     """Load game configuration data from the JSON file in the parent directory."""
     if filepath is None:
         current_dir = Path(__file__).resolve().parent
-        filepath = current_dir.parent / "config.json"
+        filepath = current_dir / "config.json"
     else:
         filepath = Path(filepath)
 
