@@ -51,15 +51,17 @@ def update(state, player, lava, arena_width: float):
     dt = state[StateKeys.DT]
 
     if state["phase"] == "GAME_OVER":
-        player.hud.update(dt)
+        player.hud.update(dt, active_gameplay=False)
         return
 
     if state["phase"] != "PLAYING":
+        player.hud.update(dt, active_gameplay=False)
         return
 
     player.update(dt)
     clamp_to_bounds(player, arena_width)
     lava.update(dt, player)
+    player.hud.update(dt, active_gameplay=True)
 
     if lava.check_collision(player):
         player.take_hit()
@@ -67,6 +69,7 @@ def update(state, player, lava, arena_width: float):
         if player.lives <= 0:
             state["phase"] = "GAME_OVER"
             player.hud.trigger_game_over()
+            send_score_to_react(player.hud.score)
 
 
 def draw(screen, state, player, lava):
@@ -90,7 +93,7 @@ def draw(screen, state, player, lava):
 
 
 def send_score_to_react(score: int):
-    """ "Send score from pygame to react."""
+    """Send score from pygame to react."""
     if sys.platform == "emscripten":
         import platform  # pylint: disable=import-outside-toplevel
 
