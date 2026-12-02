@@ -32,4 +32,7 @@ function rawTarGzPlugin(): Plugin {
 export default defineConfig({
   plugins: [react(), rawTarGzPlugin()],
   base: '/',
+  server: {
+    host: true, // Exposes the server to your local network
+  },
 })
