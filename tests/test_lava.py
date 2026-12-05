@@ -98,6 +98,12 @@ def test_lava_type_width_follows_height():
     assert LavaType("b", 30).width == 27
 
 
+def test_lava_type_aspect_ratio_is_configurable():
+    """A type with a different shape scales its width from its own ratio."""
+    assert LavaType("square", 40, aspect_ratio=1.0).width == 40
+    assert LavaType("wide", 40, aspect_ratio=1.5).width == 60
+
+
 def test_missing_lava_types_falls_back_to_default():
     """A config without lava_types still yields one usable type."""
     types = LavaConfig.from_dict({}).types

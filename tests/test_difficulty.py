@@ -11,7 +11,7 @@ import pytest
 os.environ["SDL_VIDEODRIVER"] = "dummy"
 
 import main
-from configs import LavaConfig, load_config
+from configs import LavaConfig, MenuConfig, MenuKeys, MenuLayout, load_config
 from data_structs import Difficulty, StateKeys
 from difficulty_menu import DifficultyMenu
 from event_handler import handle_events, is_menu_open
@@ -251,7 +251,7 @@ def test_menu_draws_title_and_highlights_selection():
     menu = DifficultyMenu()
     menu.draw(screen, is_mobile=False)
 
-    title_area = pygame.Rect(0, menu.TITLE_Y - 25, 1280, 50)
+    title_area = pygame.Rect(0, menu.config.layout.title_y - 25, 1280, 50)
     assert (
         pygame.mask.from_threshold(
             screen.subsurface(title_area), (255, 255, 255), (1, 1, 1, 255)
@@ -263,7 +263,7 @@ def test_menu_draws_title_and_highlights_selection():
         rect = _button_rect(menu, difficulty)
         return tuple(screen.get_at((rect.x + 12, rect.centery)))[:3]
 
-    assert inside(Difficulty.MID) == menu.HIGHLIGHT_COLOR
+    assert inside(Difficulty.MID) == menu.config.layout.highlight_color
     assert inside(Difficulty.EASY) == (0, 0, 0)
     assert inside(Difficulty.HARD) == (0, 0, 0)
 
@@ -326,11 +326,11 @@ def test_menu_is_drawn_only_on_menu_screens(config):
     point = (point.x + 12, point.centery)
 
     draw(screen, state, player, lanes, menu)
-    assert tuple(screen.get_at(point))[:3] == menu.HIGHLIGHT_COLOR
+    assert tuple(screen.get_at(point))[:3] == menu.config.layout.highlight_color
 
     state["phase"] = "PLAYING"
     draw(screen, state, player, lanes, menu)
-    assert tuple(screen.get_at(point))[:3] != menu.HIGHLIGHT_COLOR
+    assert tuple(screen.get_at(point))[:3] != menu.config.layout.highlight_color
 
 
 # --- Separate high scores per difficulty -------------------------------------
@@ -384,3 +384,41 @@ def test_new_game_opens_on_the_menu_at_mid():
     assert state[StateKeys.RUNNING]
     assert state["phase"] == "START"
     assert state[StateKeys.DIFFICULTY] == Difficulty.MID
+
+
+# --- Menu settings come from the injected MenuConfig ---------------------------
+
+
+@pytest.mark.usefixtures("config")
+def test_menu_uses_injected_key_bindings():
+    """Custom key bindings replace the defaults."""
+    keys = MenuKeys(previous=(pygame.K_j,), next=(pygame.K_l,), confirm=(pygame.K_x,))
+    menu = DifficultyMenu(MenuConfig(keys=keys))
+    assert menu.handle_event(_key(pygame.K_SPACE)) is None, "Default confirm unbound"
+    menu.handle_event(_key(pygame.K_j))
+    assert menu.handle_event(_key(pygame.K_x)) == Difficulty.EASY
+
+
+@pytest.mark.usefixtures("config")
+def test_menu_ignores_choose_keys_beyond_the_options():
+    """Extra number keys don't pick a difficulty that doesn't exist."""
+    keys = MenuKeys(choose=(pygame.K_1, pygame.K_2, pygame.K_3, pygame.K_4))
+    menu = DifficultyMenu(MenuConfig(keys=keys))
+    assert menu.handle_event(_key(pygame.K_4)) is None
+    assert menu.handle_event(_key(pygame.K_3)) == Difficulty.HARD
+
+
+@pytest.mark.usefixtures("config")
+def test_menu_uses_injected_layout():
+    """Button size, gap and position come from the layout config."""
+    layout = MenuLayout(button_size=(100, 50), button_gap=10, buttons_y=600)
+    rects = DifficultyMenu(MenuConfig(layout=layout)).button_rects((1280, 720))
+    assert [r.size for r in rects] == [(100, 50)] * 3
+    assert rects[1].left - rects[0].right == 10
+    assert all(r.centery == 600 for r in rects)
+
+
+@pytest.mark.usefixtures("config")
+def test_menu_can_start_on_another_difficulty():
+    """The starting highlight is a constructor choice, not fixed."""
+    assert DifficultyMenu(default=Difficulty.HARD).selected == Difficulty.HARD

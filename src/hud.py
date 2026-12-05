@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pygame
 
+from configs import HudConfig, TouchHintsConfig
 from data_structs import Colors
 
 
@@ -65,12 +66,9 @@ class HudAssets:
 class TouchHints:
     """Faint on-screen guides for the touch zones: move left, jump right."""
 
-    CONTROLS_TEXT = "Drag on the left to move  -  Touch the right to jump"
-    ALPHA = 70
-    JUMP_BUTTON_RADIUS = 70
-
-    def __init__(self, font: pygame.font.Font) -> None:
+    def __init__(self, font: pygame.font.Font, config: TouchHintsConfig) -> None:
         self.font = font
+        self.config = config
         self._overlay: pygame.Surface | None = None
 
     def overlay(self, size: tuple[int, int]) -> pygame.Surface:
@@ -86,7 +84,7 @@ class TouchHints:
     def _build(self, size: tuple[int, int]) -> pygame.Surface:
         width, height = size
         overlay = pygame.Surface((width, height), pygame.SRCALPHA)
-        hint = (255, 255, 255, self.ALPHA)
+        hint = (255, 255, 255, self.config.alpha)
 
         # Divider between the two halves, along the lower (play) area only.
         pygame.draw.line(
@@ -94,8 +92,9 @@ class TouchHints:
         )
 
         # Jump button on the right.
-        radius = self.JUMP_BUTTON_RADIUS
-        jump_center = (width - radius - 40, height - radius - 40)
+        radius = self.config.jump_button_radius
+        inset = radius + self.config.margin
+        jump_center = (width - inset, height - inset)
         pygame.draw.circle(overlay, hint, jump_center, radius, width=4)
         jump_text = self.font.render("JUMP", True, hint)
         overlay.blit(jump_text, jump_text.get_rect(center=jump_center))
@@ -110,19 +109,24 @@ class TouchHints:
 class HeadsUpDisplay:
     """Main class for HUD, survival score tracking, and game state text overlays."""
 
-    game_over_duration = 2.0
-
-    def __init__(self, max_lives: int = 3, *, is_mobile: bool = False) -> None:
+    def __init__(
+        self, config: HudConfig | None = None, *, is_mobile: bool = False
+    ) -> None:
         """Initialize lives, overlay state, score tracking, and HUD assets."""
-        self.max_lives = max_lives
-        self.lives = max_lives
+        self.config = config or HudConfig()
+        self.lives = self.config.max_lives
         self.game_over_timer = 0.0
         self.is_mobile = is_mobile
         self.score_tracker = ScoreTracker()
 
         assets_dir = Path(__file__).resolve().parent / "assets"
         self.assets = HudAssets(assets_dir)
-        self.touch_hints = TouchHints(self.assets.hint_font)
+        self.touch_hints = TouchHints(self.assets.hint_font, self.config.touch_hints)
+
+    @property
+    def max_lives(self) -> int:
+        """Lives at the start of a game."""
+        return self.config.max_lives
 
     @property
     def score(self) -> int:
@@ -141,7 +145,7 @@ class HeadsUpDisplay:
 
     def trigger_game_over(self) -> None:
         """Start the Game Over fade timer."""
-        self.game_over_timer = self.game_over_duration
+        self.game_over_timer = self.config.game_over_duration
 
     def update(self, dt: float, *, active_gameplay: bool = True) -> None:
         """Advance survival score during active play and count down Game Over fade."""
@@ -174,7 +178,8 @@ class HeadsUpDisplay:
                 self.touch_hints.draw(screen)
         elif phase == "GAME_OVER" and self.game_over_timer > 0:
             center = (screen.get_width() // 2, screen.get_height() // 2 - 40)
-            alpha = int(255 * (self.game_over_timer / self.game_over_duration))
+            fade = self.game_over_timer / self.config.game_over_duration
+            alpha = int(255 * fade)
             self._draw_centered_text(
                 screen, "GAME OVER", self.assets.title_font, center, alpha=alpha
             )

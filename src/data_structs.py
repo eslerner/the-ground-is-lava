@@ -39,6 +39,14 @@ class MobileUserAgentToken(StrEnum):
     WINDOWS_PHONE = "windows phone"
 
 
+class PointerPhase(StrEnum):
+    """Stage of a finger or mouse button: landing, moving, or lifting."""
+
+    PRESS = "press"
+    MOTION = "motion"
+    RELEASE = "release"
+
+
 class StateKeys(StrEnum):
     """Named states."""
 

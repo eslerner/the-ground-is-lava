@@ -6,12 +6,11 @@ import sys
 
 import pygame
 
-from configs import load_config
+from configs import MenuConfig, load_config
 from data_structs import Colors, Difficulty, StateKeys
 from device_utils import is_phone_device
 from difficulty_menu import DifficultyMenu
 from event_handler import handle_events, is_menu_open
-from hud import TouchHints
 from lava import create_lanes
 from player import Player
 
@@ -55,7 +54,15 @@ def init():
     )
     lanes = create_lanes(screen_width, center_height + height_offset * 1.3, config)
 
-    return screen, clock, new_game_state(), player, lanes, DifficultyMenu(), config
+    return (
+        screen,
+        clock,
+        new_game_state(),
+        player,
+        lanes,
+        DifficultyMenu(MenuConfig()),
+        config,
+    )
 
 
 def update(state, player, lanes, arena_width: float):
@@ -109,7 +116,11 @@ def draw(screen, state, player, lanes, menu):
         menu.draw(
             screen,
             is_mobile=player.is_mobile,
-            controls_hint=TouchHints.CONTROLS_TEXT if player.is_mobile else None,
+            controls_hint=(
+                player.hud.touch_hints.config.controls_text
+                if player.is_mobile
+                else None
+            ),
         )
 
     pygame.display.flip()

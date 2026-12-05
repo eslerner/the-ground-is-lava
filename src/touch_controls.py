@@ -8,6 +8,8 @@ from dataclasses import dataclass
 
 import pygame
 
+from data_structs import PointerPhase
+
 
 @dataclass
 class Pointer:
@@ -25,11 +27,6 @@ class TouchControls:
     resolution. A finger keeps the role of the half it first landed on, so a
     steering thumb that drifts right keeps steering instead of jumping.
     """
-
-    PRESS_EVENTS = (pygame.FINGERDOWN, pygame.MOUSEBUTTONDOWN)
-    MOTION_EVENTS = (pygame.FINGERMOTION, pygame.MOUSEMOTION)
-    RELEASE_EVENTS = (pygame.FINGERUP, pygame.MOUSEBUTTONUP)
-    MOUSE_EVENTS = (pygame.MOUSEBUTTONDOWN, pygame.MOUSEMOTION, pygame.MOUSEBUTTONUP)
 
     def __init__(
         self,
@@ -65,11 +62,12 @@ class TouchControls:
 
     def handle_event(self, event: pygame.event.Event) -> bool:
         """Track a touch event. Return True when a finger lands in the jump zone."""
-        pointer_id, x = self._read_pointer(event)
+        phase = self.pointer_phase(event.type)
+        pointer_id, x = self._read_pointer(event, phase)
         if pointer_id is None:
             return False
 
-        if event.type in self.PRESS_EVENTS:
+        if phase == PointerPhase.PRESS:
             if self.is_jump_zone(x):
                 # Jump now. The finger isn't tracked: it never steers, and its
                 # motion/release are ignored like any unknown pointer.
@@ -81,7 +79,7 @@ class TouchControls:
         if pointer is None:  # a jump finger, or the release of the start tap
             return False
 
-        if event.type in self.MOTION_EVENTS:
+        if phase == PointerPhase.MOTION:
             pointer.x = x
             dragged = abs(x - pointer.start_x) >= self.drag_threshold
             if dragged and self._drag_id is None:
@@ -94,10 +92,29 @@ class TouchControls:
             self._drag_id = None
         return False
 
-    def _read_pointer(self, event: pygame.event.Event) -> tuple[object, float]:
+    @staticmethod
+    def pointer_phase(event_type: int) -> PointerPhase | None:
+        """Classify a finger or mouse event; None for anything else."""
+        match event_type:
+            case pygame.FINGERDOWN | pygame.MOUSEBUTTONDOWN:
+                return PointerPhase.PRESS
+            case pygame.FINGERMOTION | pygame.MOUSEMOTION:
+                return PointerPhase.MOTION
+            case pygame.FINGERUP | pygame.MOUSEBUTTONUP:
+                return PointerPhase.RELEASE
+        return None
+
+    @staticmethod
+    def is_finger_event(event_type: int) -> bool:
+        """Return True for finger events (as opposed to mouse events)."""
+        return event_type in (pygame.FINGERDOWN, pygame.FINGERMOTION, pygame.FINGERUP)
+
+    def _read_pointer(
+        self, event: pygame.event.Event, phase: PointerPhase | None
+    ) -> tuple[object, float]:
         """Return (pointer id, normalized x) for touch events, else (None, 0)."""
-        if event.type in self.PRESS_EVENTS + self.MOTION_EVENTS + self.RELEASE_EVENTS:
-            if event.type not in self.MOUSE_EVENTS:
+        if phase is not None:
+            if self.is_finger_event(event.type):
                 return ("finger", getattr(event, "finger_id", 0)), event.x
 
             # Mouse events only steer in mobile mode, and the copies SDL makes

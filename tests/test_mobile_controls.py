@@ -328,9 +328,10 @@ def test_mobile_play_screen_shows_touch_guides(config):
 
     screen.fill((0, 0, 0))
     player.hud.draw_overlay(screen, "PLAYING")
-    radius = player.hud.touch_hints.JUMP_BUTTON_RADIUS
+    hints = player.hud.touch_hints.config
+    inset = hints.jump_button_radius + hints.margin
     # Right-most edge of the jump button's ring, level with its centre.
-    ring = (screen.get_width() - 42, screen.get_height() - radius - 40)
+    ring = (screen.get_width() - hints.margin - 2, screen.get_height() - inset)
     assert screen.get_at(ring) != (0, 0, 0, 255)
 
     overlay = player.hud.touch_hints.overlay(screen.get_size())

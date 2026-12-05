@@ -7,6 +7,10 @@ os.environ["SDL_VIDEODRIVER"] = "dummy"
 
 import pygame  # pylint: disable=wrong-import-position
 
+from src.configs import (  # pylint: disable=wrong-import-position
+    HudConfig,
+    TouchHintsConfig,
+)
 from src.hud import HeadsUpDisplay  # pylint: disable=wrong-import-position
 
 
@@ -31,7 +35,7 @@ def _has_non_black_pixels(screen: pygame.Surface) -> bool:
 def test_hud_initialization_and_assets():
     """Verify HUD initializes with full lives and properly scaled heart surfaces."""
     _init_headless_pygame()
-    hud = HeadsUpDisplay(max_lives=3)
+    hud = HeadsUpDisplay(HudConfig(max_lives=3))
 
     assert hud.max_lives == 3
     assert hud.lives == 3
@@ -44,7 +48,7 @@ def test_hud_initialization_and_assets():
 def test_hud_lose_life_and_floor():
     """Verify lose_life decrements lives by 1 and never drops below 0."""
     _init_headless_pygame()
-    hud = HeadsUpDisplay(max_lives=2)
+    hud = HeadsUpDisplay(HudConfig(max_lives=2))
 
     hud.lose_life()
     assert hud.lives == 1
@@ -60,15 +64,14 @@ def test_hud_lose_life_and_floor():
 def test_hud_game_over_timer_and_reset():
     """Verify trigger_game_over starts the 10s countdown, clamps at 0, and reset restores state."""
     _init_headless_pygame()
-    hud = HeadsUpDisplay(max_lives=3)
+    hud = HeadsUpDisplay(HudConfig(max_lives=3, game_over_duration=10))
     hud.lose_life()
-    hud.game_over_duration = 10
     hud.trigger_game_over()
-    assert hud.game_over_timer == hud.game_over_duration
+    assert hud.game_over_timer == 10
 
     # Advance 4 seconds
     hud.update(4.0)
-    assert hud.game_over_timer == hud.game_over_duration - 4.0
+    assert hud.game_over_timer == 10 - 4.0
 
     # Advance past remaining duration to verify it clamps cleanly at 0.0
     hud.update(10.0)
@@ -85,7 +88,7 @@ def test_hud_draw_renders_hearts():
     """Verify draw() blits heart icons onto the screen surface at expected coordinates."""
     screen = _init_headless_pygame()
     screen.fill((0, 0, 0))
-    hud = HeadsUpDisplay(max_lives=3)
+    hud = HeadsUpDisplay(HudConfig(max_lives=3))
     hud.lose_life()
 
     hud.draw(screen)
@@ -124,3 +127,33 @@ def test_hud_draw_overlay_phases():
     screen.fill((0, 0, 0))
     hud.draw_overlay(screen, "PLAYING")
     assert not _has_non_black_pixels(screen), "PLAYING phase should not draw an overlay"
+
+
+def test_hud_uses_injected_lives():
+    """Starting lives come from HudConfig, and reset restores them."""
+    _init_headless_pygame()
+    hud = HeadsUpDisplay(HudConfig(max_lives=5))
+    assert hud.max_lives == hud.lives == 5
+    hud.lose_life()
+    hud.reset()
+    assert hud.lives == 5
+
+
+def test_hud_defaults_match_the_original_game():
+    """With no config the HUD keeps 3 lives and a 2 second Game Over fade."""
+    _init_headless_pygame()
+    hud = HeadsUpDisplay()
+    assert hud.max_lives == 3
+    assert hud.config.game_over_duration == 2.0
+
+
+def test_touch_hints_use_injected_size():
+    """The jump button is drawn where its TouchHintsConfig says."""
+    _init_headless_pygame()
+    hints = TouchHintsConfig(jump_button_radius=30, margin=10)
+    hud = HeadsUpDisplay(HudConfig(touch_hints=hints), is_mobile=True)
+    surface = pygame.Surface((400, 300))
+    surface.fill((0, 0, 0))
+    hud.draw_overlay(surface, "PLAYING")
+    # Right edge of the ring sits `margin` px in from the right, level with centre.
+    assert surface.get_at((400 - 10 - 2, 300 - 40)) != (0, 0, 0, 255)

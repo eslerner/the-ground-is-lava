@@ -8,6 +8,7 @@ os.environ["SDL_VIDEODRIVER"] = "dummy"
 import pygame
 import pytest
 
+from data_structs import PointerPhase
 from touch_controls import TouchControls
 
 
@@ -161,3 +162,28 @@ def test_keyboard_events_are_ignored(controls):
     """Key presses are not touches."""
     assert not controls.handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_a))
     assert controls.move_dir == 0
+
+
+@pytest.mark.parametrize(
+    ("event_type", "phase"),
+    [
+        (pygame.FINGERDOWN, PointerPhase.PRESS),
+        (pygame.MOUSEBUTTONDOWN, PointerPhase.PRESS),
+        (pygame.FINGERMOTION, PointerPhase.MOTION),
+        (pygame.MOUSEMOTION, PointerPhase.MOTION),
+        (pygame.FINGERUP, PointerPhase.RELEASE),
+        (pygame.MOUSEBUTTONUP, PointerPhase.RELEASE),
+        (pygame.KEYDOWN, None),
+        (pygame.QUIT, None),
+    ],
+)
+def test_pointer_phase_classifies_events(event_type, phase):
+    """Finger and mouse events map to press/motion/release; others to None."""
+    assert TouchControls.pointer_phase(event_type) == phase
+
+
+def test_only_finger_events_are_finger_events():
+    """Mouse events are told apart from finger events."""
+    assert TouchControls.is_finger_event(pygame.FINGERDOWN)
+    assert TouchControls.is_finger_event(pygame.FINGERUP)
+    assert not TouchControls.is_finger_event(pygame.MOUSEBUTTONDOWN)
