@@ -52,6 +52,7 @@ class HudAssets:
         self.title_font = pygame.font.SysFont("arial", 72, bold=True)
         self.prompt_font = pygame.font.SysFont("arial", 36)
         self.hud_font = pygame.font.SysFont("arial", 28, bold=True)
+        self.hint_font = pygame.font.SysFont("arial", 26)
 
     def get_heart_sprite(self, *, filled: bool) -> pygame.Surface:
         """Return either the full or dimmed heart surface."""
@@ -60,6 +61,51 @@ class HudAssets:
     def render_hud_text(self, text: str, color: str = Colors.WHITE) -> pygame.Surface:
         """Render a string using the standard HUD font."""
         return self.hud_font.render(text, True, color)
+
+
+class TouchHints:
+    """Faint on-screen guides for the touch zones: move left, jump right."""
+
+    CONTROLS_TEXT = "Drag on the left to move  -  Touch the right to jump"
+    ALPHA = 70
+    JUMP_BUTTON_RADIUS = 70
+
+    def __init__(self, font: pygame.font.Font) -> None:
+        self.font = font
+        self._overlay: pygame.Surface | None = None
+
+    def overlay(self, size: tuple[int, int]) -> pygame.Surface:
+        """Return the guide overlay, built once per screen size."""
+        if self._overlay is None or self._overlay.get_size() != size:
+            self._overlay = self._build(size)
+        return self._overlay
+
+    def draw(self, screen: pygame.Surface) -> None:
+        """Draw the guides over the whole screen."""
+        screen.blit(self.overlay(screen.get_size()), (0, 0))
+
+    def _build(self, size: tuple[int, int]) -> pygame.Surface:
+        width, height = size
+        overlay = pygame.Surface((width, height), pygame.SRCALPHA)
+        hint = (255, 255, 255, self.ALPHA)
+
+        # Divider between the two halves, along the lower (play) area only.
+        pygame.draw.line(
+            overlay, hint, (width // 2, height // 2), (width // 2, height), 2
+        )
+
+        # Jump button on the right.
+        radius = self.JUMP_BUTTON_RADIUS
+        jump_center = (width - radius - 40, height - radius - 40)
+        pygame.draw.circle(overlay, hint, jump_center, radius, width=4)
+        jump_text = self.font.render("JUMP", True, hint)
+        overlay.blit(jump_text, jump_text.get_rect(center=jump_center))
+
+        # Drag hint on the left.
+        move_text = self.font.render("<  DRAG TO MOVE  >", True, hint)
+        move_center = (width // 4, jump_center[1])
+        overlay.blit(move_text, move_text.get_rect(center=move_center))
+        return overlay
 
 
 class HeadsUpDisplay:
@@ -77,6 +123,7 @@ class HeadsUpDisplay:
 
         assets_dir = Path(__file__).resolve().parent / "assets"
         self.assets = HudAssets(assets_dir)
+        self.touch_hints = TouchHints(self.assets.hint_font)
 
     @property
     def score(self) -> int:
@@ -118,14 +165,24 @@ class HeadsUpDisplay:
         screen.blit(score_surf, score_rect)
 
     def draw_overlay(self, screen: pygame.Surface, phase: str) -> None:
-        """Draw start prompt or fading Game Over -> restart prompt."""
+        """Draw touch guides in play, the start prompt, or Game Over -> restart."""
         center = (screen.get_width() // 2, screen.get_height() // 2 - 40)
         start_prompt = "TAP TO PLAY" if self.is_mobile else "PRESS SPACE TO PLAY"
 
-        if phase == "START":
+        if phase == "PLAYING":
+            if self.is_mobile:
+                self.touch_hints.draw(screen)
+        elif phase == "START":
             self._draw_centered_text(
                 screen, start_prompt, self.assets.prompt_font, center
             )
+            if self.is_mobile:
+                self._draw_centered_text(
+                    screen,
+                    TouchHints.CONTROLS_TEXT,
+                    self.assets.hint_font,
+                    (center[0], center[1] - 60),
+                )
         elif phase == "GAME_OVER":
             if self.game_over_timer > 0:
                 alpha = int(255 * (self.game_over_timer / self.game_over_duration))

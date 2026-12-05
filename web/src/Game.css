@@ -1,0 +1,95 @@
+/* Layout for the game page. The game renders at 16:9 and pygbag scales its
+   canvas to fill the iframe, so the iframe's size decides how big it looks. */
+
+body {
+  /* Stop double-tap zoom and its tap delay around the game. */
+  touch-action: manipulation;
+}
+
+.game-page {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1rem;
+  padding: 2rem 1rem;
+  font-family: sans-serif;
+}
+
+.game-header h1 {
+  margin: 0 0 0.5rem;
+}
+
+.game-scores {
+  display: flex;
+  justify-content: center;
+  gap: 2rem;
+  font-size: 1.2rem;
+}
+
+.game-frame {
+  display: block;
+  width: 100%;
+  max-width: 1280px;
+  aspect-ratio: 16 / 9;
+  height: auto;
+  border: 2px solid #333;
+  border-radius: 8px;
+  box-sizing: border-box;
+  /* Touches inside the game are game input, never scroll or zoom. */
+  touch-action: none;
+}
+
+.game-frame:fullscreen {
+  border: 0;
+  border-radius: 0;
+}
+
+.fullscreen-button {
+  font: inherit;
+  padding: 0.6rem 1.4rem;
+  border-radius: 8px;
+  border: 2px solid #333;
+  cursor: pointer;
+}
+
+.rotate-hint {
+  display: none;
+  margin: 0;
+  font-weight: bold;
+}
+
+/* Phone held upright: suggest turning it, and use the full width. */
+@media (orientation: portrait) and (pointer: coarse) {
+  .rotate-hint {
+    display: block;
+  }
+
+  .game-page {
+    padding: 1rem 0;
+  }
+
+  .game-frame {
+    border-inline: 0;
+    border-radius: 0;
+  }
+}
+
+/* Phone held sideways: drop the page chrome so the game fills the screen. */
+@media (orientation: landscape) and (max-height: 600px) {
+  .game-header,
+  .fullscreen-button {
+    display: none;
+  }
+
+  .game-page {
+    padding: 0;
+    gap: 0;
+  }
+
+  .game-frame {
+    width: min(100vw, calc(100svh * 16 / 9));
+    max-width: none;
+    border: 0;
+    border-radius: 0;
+  }
+}

@@ -10,19 +10,11 @@ import pytest
 os.environ["SDL_VIDEODRIVER"] = "dummy"
 
 from configs import LavaConfig, LavaType, load_config
-from data_structs import StateKeys
+from data_structs import Direction, StateKeys
 from event_handler import handle_events
-from lava import (
-    LEFT_TO_RIGHT,
-    RIGHT_TO_LEFT,
-    LavaCatalog,
-    LavaLane,
-    create_lanes,
-)
+from lava import LavaCatalog, LavaLane, create_lanes
 from main import update
 from player import Player
-
-FRAME = 1 / 60
 
 
 @pytest.fixture(name="config")
@@ -149,7 +141,10 @@ def test_right_to_left_frames_are_mirrored(config):
 def test_create_lanes_has_one_lane_per_direction(config):
     """One lane enters from the left, the other from the right."""
     _, lanes = _game_setup(config)
-    assert [lane.direction for lane in lanes] == [LEFT_TO_RIGHT, RIGHT_TO_LEFT]
+    assert [lane.direction for lane in lanes] == [
+        Direction.LEFT_TO_RIGHT,
+        Direction.RIGHT_TO_LEFT,
+    ]
     assert lanes[0].catalog is lanes[1].catalog, "Both lanes share one type cycle"
 
 
@@ -234,6 +229,7 @@ def test_taller_left_lava_reaches_higher(config):
 
 def _can_jump_over(config: dict, lane_index: int, type_index: int) -> bool:
     """Simulate frame by frame: is there a jump timing that clears this lava?"""
+    frame_dt = 1 / 60
     player, lanes = _game_setup(config)
     lane = lanes[lane_index]
     for jump_frame in range(120):
@@ -248,8 +244,8 @@ def _can_jump_over(config: dict, lane_index: int, type_index: int) -> bool:
         for frame in range(180):
             if frame == jump_frame:
                 player.jump.trigger()
-            player.jump.update(FRAME)
-            lava.update(FRAME)
+            player.jump.update(frame_dt)
+            lava.update(frame_dt)
             if lava.check_collision(player):
                 break
         else:
@@ -277,11 +273,12 @@ def test_jump_check_catches_lava_that_is_too_tall(config):
 
 def _simulate(config: dict, seconds: float, seed: int = 0):
     """Run both lanes with a player who never gets hit; yield each frame's lanes."""
+    frame_dt = 1 / 60
     player, lanes = _game_setup(config, seed)
     player.pos.y = -10_000  # out of reach, so collisions never interrupt
-    for _ in range(int(seconds / FRAME)):
+    for _ in range(int(seconds / frame_dt)):
         for lane in lanes:
-            lane.update(FRAME, player)
+            lane.update(frame_dt, player)
         yield lanes
 
 

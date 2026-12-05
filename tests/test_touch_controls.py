@@ -1,4 +1,4 @@
-"""Unit tests for TouchControls: drag to move, tap to jump."""
+"""Unit tests for TouchControls: drag left half to move, touch right half to jump."""
 
 import os
 
@@ -28,52 +28,77 @@ def test_no_touch_means_no_movement(controls):
     assert controls.move_dir == 0
 
 
-def test_tap_is_reported_on_release(controls):
-    """Press and release without dragging is a tap."""
-    assert not controls.handle_event(_finger(pygame.FINGERDOWN, 0.5))
-    assert controls.handle_event(_finger(pygame.FINGERUP, 0.5))
+def test_touch_on_right_half_jumps_immediately(controls):
+    """A finger landing on the right half jumps on press, without waiting to lift."""
+    assert controls.handle_event(_finger(pygame.FINGERDOWN, 0.8))
+    assert not controls.handle_event(_finger(pygame.FINGERUP, 0.8))
 
 
-def test_small_wobble_is_still_a_tap(controls):
-    """Moving less than the drag threshold neither steers nor cancels the tap."""
-    controls.handle_event(_finger(pygame.FINGERDOWN, 0.5))
-    controls.handle_event(_finger(pygame.FINGERMOTION, 0.52))
+def test_jump_zone_starts_at_the_middle(controls):
+    """The jump zone is the right half of the screen."""
+    assert controls.handle_event(_finger(pygame.FINGERDOWN, 0.5, finger_id=1))
+    assert not controls.handle_event(_finger(pygame.FINGERDOWN, 0.49, finger_id=2))
+
+
+def test_touch_on_left_half_never_jumps(controls):
+    """Pressing and releasing on the left half (the move zone) is not a jump."""
+    assert not controls.handle_event(_finger(pygame.FINGERDOWN, 0.2))
+    assert not controls.handle_event(_finger(pygame.FINGERUP, 0.2))
+
+
+def test_jump_finger_does_not_steer(controls):
+    """Sliding a jump finger around does not move the player."""
+    controls.handle_event(_finger(pygame.FINGERDOWN, 0.8))
+    controls.handle_event(_finger(pygame.FINGERMOTION, 0.6))
     assert controls.move_dir == 0
-    assert controls.handle_event(_finger(pygame.FINGERUP, 0.52))
+
+
+def test_small_wobble_does_not_steer(controls):
+    """Moving less than the drag threshold does not steer."""
+    controls.handle_event(_finger(pygame.FINGERDOWN, 0.2))
+    controls.handle_event(_finger(pygame.FINGERMOTION, 0.22))
+    assert controls.move_dir == 0
 
 
 def test_drag_sets_direction(controls):
     """Dragging right/left of the start point steers right/left."""
-    controls.handle_event(_finger(pygame.FINGERDOWN, 0.5))
-    controls.handle_event(_finger(pygame.FINGERMOTION, 0.6))
+    controls.handle_event(_finger(pygame.FINGERDOWN, 0.25))
+    controls.handle_event(_finger(pygame.FINGERMOTION, 0.35))
     assert controls.move_dir == 1
-    controls.handle_event(_finger(pygame.FINGERMOTION, 0.4))
+    controls.handle_event(_finger(pygame.FINGERMOTION, 0.15))
     assert controls.move_dir == -1
 
 
-def test_returning_to_start_stops_but_is_not_a_tap(controls):
+def test_steering_finger_can_cross_into_right_half(controls):
+    """A finger keeps the role of the half it landed on, so steering continues."""
+    controls.handle_event(_finger(pygame.FINGERDOWN, 0.4))
+    assert not controls.handle_event(_finger(pygame.FINGERMOTION, 0.7))
+    assert controls.move_dir == 1
+
+
+def test_returning_to_start_stops(controls):
     """Dragging back to the start point stops; releasing then doesn't jump."""
-    controls.handle_event(_finger(pygame.FINGERDOWN, 0.5))
-    controls.handle_event(_finger(pygame.FINGERMOTION, 0.7))
-    controls.handle_event(_finger(pygame.FINGERMOTION, 0.5))
+    controls.handle_event(_finger(pygame.FINGERDOWN, 0.2))
+    controls.handle_event(_finger(pygame.FINGERMOTION, 0.4))
+    controls.handle_event(_finger(pygame.FINGERMOTION, 0.2))
     assert controls.move_dir == 0
-    assert not controls.handle_event(_finger(pygame.FINGERUP, 0.5))
+    assert not controls.handle_event(_finger(pygame.FINGERUP, 0.2))
 
 
 def test_release_stops_movement(controls):
     """Lifting the steering finger stops movement."""
-    controls.handle_event(_finger(pygame.FINGERDOWN, 0.5))
-    controls.handle_event(_finger(pygame.FINGERMOTION, 0.3))
-    controls.handle_event(_finger(pygame.FINGERUP, 0.3))
+    controls.handle_event(_finger(pygame.FINGERDOWN, 0.3))
+    controls.handle_event(_finger(pygame.FINGERMOTION, 0.1))
+    controls.handle_event(_finger(pygame.FINGERUP, 0.1))
     assert controls.move_dir == 0
 
 
-def test_second_finger_tap_does_not_change_steering(controls):
-    """A tap with another finger jumps without changing the drag direction."""
-    controls.handle_event(_finger(pygame.FINGERDOWN, 0.5, finger_id=0))
-    controls.handle_event(_finger(pygame.FINGERMOTION, 0.3, finger_id=0))
-    controls.handle_event(_finger(pygame.FINGERDOWN, 0.9, finger_id=1))
-    assert controls.handle_event(_finger(pygame.FINGERUP, 0.9, finger_id=1))
+def test_second_finger_jump_does_not_change_steering(controls):
+    """A second finger on the right jumps without changing the drag direction."""
+    controls.handle_event(_finger(pygame.FINGERDOWN, 0.3, finger_id=0))
+    controls.handle_event(_finger(pygame.FINGERMOTION, 0.1, finger_id=0))
+    assert controls.handle_event(_finger(pygame.FINGERDOWN, 0.9, finger_id=1))
+    controls.handle_event(_finger(pygame.FINGERUP, 0.9, finger_id=1))
     assert controls.move_dir == -1
 
 
@@ -85,8 +110,8 @@ def test_unknown_release_is_ignored(controls):
 
 def test_reset_forgets_held_fingers(controls):
     """reset() clears any held finger so the player stops moving."""
-    controls.handle_event(_finger(pygame.FINGERDOWN, 0.5))
-    controls.handle_event(_finger(pygame.FINGERMOTION, 0.8))
+    controls.handle_event(_finger(pygame.FINGERDOWN, 0.2))
+    controls.handle_event(_finger(pygame.FINGERMOTION, 0.4))
     controls.reset()
     assert controls.move_dir == 0
 
@@ -94,16 +119,23 @@ def test_reset_forgets_held_fingers(controls):
 def test_mouse_drag_uses_screen_width(controls):
     """Mouse positions are converted to a fraction of the screen width."""
     controls.handle_event(
-        pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=(500, 250))
+        pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=(200, 250))
     )
-    controls.handle_event(pygame.event.Event(pygame.MOUSEMOTION, pos=(600, 250)))
+    controls.handle_event(pygame.event.Event(pygame.MOUSEMOTION, pos=(300, 250)))
     assert controls.move_dir == 1
+
+
+def test_mouse_press_on_right_half_jumps(controls):
+    """Browsers that send touches as mouse events still jump on press."""
+    assert controls.handle_event(
+        pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=(800, 250))
+    )
 
 
 def test_mouse_copies_of_touches_are_ignored(controls):
     """SDL's mouse copy of a finger touch is skipped so it isn't counted twice."""
-    controls.handle_event(
-        pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=(500, 250), touch=True)
+    assert not controls.handle_event(
+        pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=(800, 250), touch=True)
     )
     assert not controls.handle_event(
         pygame.event.Event(pygame.MOUSEBUTTONUP, button=1, pos=(500, 250), touch=True)
@@ -115,8 +147,8 @@ def test_mouse_ignored_when_not_mobile():
     pygame.init()
     pygame.display.set_mode((1000, 500))
     controls = TouchControls(enabled=False)
-    controls.handle_event(
-        pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=(500, 250))
+    assert not controls.handle_event(
+        pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=(800, 250))
     )
     controls.handle_event(pygame.event.Event(pygame.MOUSEMOTION, pos=(900, 250)))
     assert controls.move_dir == 0

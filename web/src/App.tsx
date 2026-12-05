@@ -1,14 +1,20 @@
 import { useEffect, useState, useRef } from 'react';
+import './Game.css';
 
-const STORAGE_KEY = 'the_ground_is_lava_high_score';
+type LockableOrientation = ScreenOrientation & {
+  lock?: (orientation: 'landscape') => Promise<void>;
+};
 
 export default function App() {
+  const storageKey = 'the_ground_is_lava_high_score';
   const [highScore, setHighScore] = useState<number>(() => {
-    const saved = localStorage.getItem(STORAGE_KEY);
+    const saved = localStorage.getItem(storageKey);
     return saved ? parseInt(saved, 10) : 0;
   });
   const [lastScore, setLastScore] = useState<number | null>(null);
   const iframeRef = useRef<HTMLIFrameElement>(null);
+  // iPhone Safari can't fullscreen an iframe, so only offer it where it works.
+  const canFullscreen = typeof document !== 'undefined' && document.fullscreenEnabled;
 
   useEffect(() => {
     const handleMessage = (event: MessageEvent) => {
@@ -18,7 +24,7 @@ export default function App() {
           setLastScore(data.score);
           setHighScore((prev) => {
             const updated = Math.max(prev, data.score);
-            localStorage.setItem(STORAGE_KEY, updated.toString());
+            localStorage.setItem(storageKey, updated.toString());
             return updated;
           });
         }
@@ -36,25 +42,47 @@ export default function App() {
     iframeRef.current?.focus();
   };
 
+  // Fill the whole screen with the game and, where the browser allows it
+  // (Android Chrome), keep it in landscape.
+  const goFullscreen = async () => {
+    const frame = iframeRef.current;
+    if (!frame) return;
+    try {
+      await frame.requestFullscreen();
+      await (screen.orientation as LockableOrientation).lock?.('landscape');
+    } catch {
+      // Fullscreen or orientation lock refused; the responsive layout still works.
+    }
+    focusGame();
+  };
+
   return (
-    <main style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', padding: '2rem', fontFamily: 'sans-serif' }}>
-      <h1>The Ground is Lava</h1>
-      
-      <div style={{ display: 'flex', gap: '2rem', marginBottom: '1rem', fontSize: '1.2rem' }}>
-        <div><strong>High Score:</strong> {highScore}</div>
-        {lastScore !== null && <div><strong>Last Run:</strong> {lastScore}</div>}
-      </div>
+    <main className="game-page">
+      <header className="game-header">
+        <h1>The Ground is Lava</h1>
+        <div className="game-scores">
+          <div><strong>High Score:</strong> {highScore}</div>
+          {lastScore !== null && <div><strong>Last Run:</strong> {lastScore}</div>}
+        </div>
+      </header>
+
+      <p className="rotate-hint">Turn your phone sideways for a bigger game.</p>
 
       <iframe
         ref={iframeRef}
+        className="game-frame"
         onLoad={focusGame}
         src={`${import.meta.env.BASE_URL}game-build/index.html`}
         title="The Ground is Lava"
-        width={800}
-        height={600}
-        style={{ border: '2px solid #333', borderRadius: '8px' }}
         allow="autoplay; fullscreen"
+        allowFullScreen
       />
+
+      {canFullscreen && (
+        <button type="button" className="fullscreen-button" onClick={goFullscreen}>
+          Play fullscreen
+        </button>
+      )}
     </main>
   );
 }

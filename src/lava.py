@@ -6,10 +6,8 @@ from dataclasses import dataclass
 import pygame
 
 from configs import LavaConfig, LavaType
+from data_structs import Direction
 from sprites import LavaSprites
-
-LEFT_TO_RIGHT = 1
-RIGHT_TO_LEFT = -1
 
 
 class LavaAnimation:
@@ -86,9 +84,11 @@ class Lava:
         self.anim = LavaAnimation(frames)
 
     @property
-    def direction(self) -> int:
-        """LEFT_TO_RIGHT or RIGHT_TO_LEFT, from the sign of the velocity."""
-        return LEFT_TO_RIGHT if self.velocity >= 0 else RIGHT_TO_LEFT
+    def direction(self) -> Direction:
+        """Travel direction, from the sign of the velocity."""
+        return (
+            Direction.LEFT_TO_RIGHT if self.velocity >= 0 else Direction.RIGHT_TO_LEFT
+        )
 
     @property
     def speed(self) -> float:
@@ -103,7 +103,7 @@ class Lava:
 
     def is_off_screen(self, screen_width: int) -> bool:
         """Return True once fully past the exit edge for this direction."""
-        if self.direction == LEFT_TO_RIGHT:
+        if self.direction == Direction.LEFT_TO_RIGHT:
             return self.x > screen_width
         return self.x + self.rect.width < 0
 
@@ -139,7 +139,7 @@ class LanePath:
 
     screen_width: int
     anchor_y: int
-    direction: int
+    direction: Direction
     grows_up: bool
 
     def spawn_rect(self, lava_type: LavaType) -> pygame.Rect:
@@ -149,7 +149,7 @@ class LanePath:
             rect.bottom = self.anchor_y
         else:
             rect.top = self.anchor_y
-        if self.direction == LEFT_TO_RIGHT:
+        if self.direction == Direction.LEFT_TO_RIGHT:
             rect.right = 0
         else:
             rect.left = self.screen_width
@@ -199,7 +199,7 @@ class LavaLane:
         self.lavas: list[Lava] = []
 
     @property
-    def direction(self) -> int:
+    def direction(self) -> Direction:
         """Travel direction of every lava in this lane."""
         return self.path.direction
 
@@ -209,7 +209,9 @@ class LavaLane:
         lava_type = self.catalog.types[index]
         lava = Lava(
             lava_type,
-            self.catalog.frames_for(index, flip=self.direction == RIGHT_TO_LEFT),
+            self.catalog.frames_for(
+                index, flip=self.direction == Direction.RIGHT_TO_LEFT
+            ),
             self.path.spawn_rect(lava_type),
             self.direction * self.config.speed,
         )
@@ -268,13 +270,13 @@ def create_lanes(
     anchor_y = int(ground_y)
     return [
         LavaLane(
-            LanePath(screen_width, anchor_y, LEFT_TO_RIGHT, grows_up=True),
+            LanePath(screen_width, anchor_y, Direction.LEFT_TO_RIGHT, grows_up=True),
             lava_config,
             catalog,
             rng,
         ),
         LavaLane(
-            LanePath(screen_width, anchor_y, RIGHT_TO_LEFT, grows_up=False),
+            LanePath(screen_width, anchor_y, Direction.RIGHT_TO_LEFT, grows_up=False),
             lava_config,
             catalog,
             rng,

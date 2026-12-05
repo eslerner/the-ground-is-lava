@@ -5,7 +5,7 @@ from typing import Any, cast
 
 import pygame
 
-MOBILE_UA_TOKENS = ("iphone", "ipad", "ipod", "android", "mobile", "windows phone")
+from data_structs import MobileUserAgentToken
 
 
 def _is_emscripten() -> bool:
@@ -40,7 +40,7 @@ def is_mobile_user_agent(user_agent: str, max_touch_points: float = 0) -> bool:
     reports multiple touch points is treated as an iPad.
     """
     ua = user_agent.lower()
-    if any(token in ua for token in MOBILE_UA_TOKENS):
+    if any(token in ua for token in MobileUserAgentToken):
         return True
     return "macintosh" in ua and max_touch_points > 1
 

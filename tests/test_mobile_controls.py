@@ -1,4 +1,4 @@
-"""Unit tests for mobile controls: tap to start/jump and no crouching."""
+"""Unit tests for mobile controls: tap to start, touch-zone jump/move, no crouch."""
 
 import os
 from collections import defaultdict
@@ -25,18 +25,14 @@ def _finger(event_type: int, x: float = 0.5, finger_id: int = 0):
     return pygame.event.Event(event_type, x=x, y=0.5, finger_id=finger_id)
 
 
-def _finger_down(x: float = 0.5, finger_id: int = 0) -> pygame.event.Event:
+def _finger_down(x: float = 0.8, finger_id: int = 0) -> pygame.event.Event:
     return _finger(pygame.FINGERDOWN, x, finger_id)
 
 
-def _mouse_click(*, touch: bool = False) -> pygame.event.Event:
+def _mouse_click(*, touch: bool = False, x: int = 1000) -> pygame.event.Event:
     return pygame.event.Event(
-        pygame.MOUSEBUTTONDOWN, button=1, pos=(10, 10), touch=touch
+        pygame.MOUSEBUTTONDOWN, button=1, pos=(x, 10), touch=touch
     )
-
-
-def _mouse_release() -> pygame.event.Event:
-    return pygame.event.Event(pygame.MOUSEBUTTONUP, button=1, pos=(10, 10))
 
 
 @pytest.fixture(name="config")
@@ -65,20 +61,25 @@ def _state(phase: str) -> dict:
     return {StateKeys.RUNNING: True, StateKeys.DT: 0.0, "phase": phase}
 
 
-def test_mobile_tap_makes_player_jump(config):
-    """On mobile, tapping the screen (press then release) makes the player jump."""
+def test_mobile_touch_on_right_jumps_on_press(config):
+    """On mobile, a finger landing on the right half jumps right away."""
     player = _make_player(config, is_mobile=True)
-    player.handle_event(_finger_down())
-    assert not player.jump.is_jumping, "Jump waits until the finger lifts"
-    player.handle_event(_finger(pygame.FINGERUP))
-    assert player.jump.is_jumping
+    player.handle_event(_finger_down(0.8))
+    assert player.jump.is_jumping, "No waiting for the finger to lift"
 
 
-def test_mobile_mouse_tap_makes_player_jump(config):
-    """If the browser only sends mouse events for touches, a tap still jumps."""
+def test_mobile_touch_on_left_does_not_jump(config):
+    """The left half is for moving, so touching it never jumps."""
     player = _make_player(config, is_mobile=True)
-    player.handle_event(_mouse_click())
-    player.handle_event(_mouse_release())
+    player.handle_event(_finger_down(0.2))
+    player.handle_event(_finger(pygame.FINGERUP, 0.2))
+    assert not player.jump.is_jumping
+
+
+def test_mobile_mouse_press_makes_player_jump(config):
+    """If the browser only sends mouse events for touches, a press still jumps."""
+    player = _make_player(config, is_mobile=True)
+    player.handle_event(_mouse_click(x=1000))
     assert player.jump.is_jumping
 
 
@@ -87,13 +88,13 @@ def test_drag_right_moves_player_right(config, monkeypatch):
     monkeypatch.setattr(pygame.key, "get_pressed", _held_keys)
     player = _make_player(config, is_mobile=True)
     start_x = player.pos.x
-    player.handle_event(_finger_down(0.5))
-    player.handle_event(_finger(pygame.FINGERMOTION, 0.6))
+    player.handle_event(_finger_down(0.2))
+    player.handle_event(_finger(pygame.FINGERMOTION, 0.3))
     player.update(0.1)
     assert player.pos.x > start_x
 
-    player.handle_event(_finger(pygame.FINGERUP, 0.6))
-    assert not player.jump.is_jumping, "A drag is not a tap"
+    player.handle_event(_finger(pygame.FINGERUP, 0.3))
+    assert not player.jump.is_jumping, "Dragging never jumps"
     moved_x = player.pos.x
     player.update(0.1)
     assert player.pos.x == moved_x, "Player stops when the finger lifts"
@@ -104,8 +105,8 @@ def test_drag_left_moves_player_left(config, monkeypatch):
     monkeypatch.setattr(pygame.key, "get_pressed", _held_keys)
     player = _make_player(config, is_mobile=True)
     start_x = player.pos.x
-    player.handle_event(_finger_down(0.5))
-    player.handle_event(_finger(pygame.FINGERMOTION, 0.4))
+    player.handle_event(_finger_down(0.3))
+    player.handle_event(_finger(pygame.FINGERMOTION, 0.2))
     player.update(0.1)
     assert player.pos.x < start_x
 
@@ -116,10 +117,10 @@ def test_mouse_drag_moves_player_on_mobile(config, monkeypatch):
     player = _make_player(config, is_mobile=True)
     start_x = player.pos.x
     player.handle_event(
-        pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=(640, 360))
+        pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=(400, 360))
     )
     player.handle_event(
-        pygame.event.Event(pygame.MOUSEMOTION, pos=(400, 360), buttons=(1, 0, 0))
+        pygame.event.Event(pygame.MOUSEMOTION, pos=(200, 360), buttons=(1, 0, 0))
     )
     player.update(0.1)
     assert player.pos.x < start_x
@@ -140,15 +141,14 @@ def test_desktop_mouse_drag_does_not_move(config, monkeypatch):
     assert player.pos.x == start_x
 
 
-def test_tap_with_second_finger_jumps_while_dragging(config, monkeypatch):
-    """One thumb steers while the other taps to jump."""
+def test_second_finger_jumps_while_dragging(config, monkeypatch):
+    """One thumb steers on the left while the other jumps on the right."""
     monkeypatch.setattr(pygame.key, "get_pressed", _held_keys)
     player = _make_player(config, is_mobile=True)
     start_x = player.pos.x
     player.handle_event(_finger_down(0.2, finger_id=0))
     player.handle_event(_finger(pygame.FINGERMOTION, 0.3, finger_id=0))
     player.handle_event(_finger_down(0.8, finger_id=1))
-    player.handle_event(_finger(pygame.FINGERUP, 0.8, finger_id=1))
     assert player.jump.is_jumping
     player.update(0.1)
     assert player.pos.x > start_x
@@ -158,10 +158,10 @@ def test_finger_lifted_while_hurt_stops_movement(config, monkeypatch):
     """Lifting a finger during the hurt flash doesn't leave the player moving."""
     monkeypatch.setattr(pygame.key, "get_pressed", _held_keys)
     player = _make_player(config, is_mobile=True)
-    player.handle_event(_finger_down(0.5))
-    player.handle_event(_finger(pygame.FINGERMOTION, 0.7))
+    player.handle_event(_finger_down(0.2))
+    player.handle_event(_finger(pygame.FINGERMOTION, 0.4))
     player.take_hit()
-    player.handle_event(_finger(pygame.FINGERUP, 0.7))
+    player.handle_event(_finger(pygame.FINGERUP, 0.4))
     player.hurt_state.is_hurt = False
 
     start_x = player.pos.x
@@ -172,10 +172,9 @@ def test_finger_lifted_while_hurt_stops_movement(config, monkeypatch):
 def test_finger_touch_switches_desktop_player_to_mobile(config):
     """If detection missed a phone, the first touch switches to mobile and jumps."""
     player = _make_player(config, is_mobile=False)
-    player.handle_event(_finger_down())
+    player.handle_event(_finger_down(0.8))
     assert player.is_mobile
     assert player.hud.is_mobile
-    player.handle_event(_finger(pygame.FINGERUP))
     assert player.jump.is_jumping
 
 
@@ -272,3 +271,39 @@ def test_tap_restarts_after_game_over(config):
     _post_and_handle(state, player, lanes, _mouse_click())
     assert state["phase"] == "PLAYING"
     assert player.lives == player.hud.max_lives
+
+
+def test_jump_touch_while_hurt_is_ignored(config):
+    """Touching the jump zone during the hurt flash does nothing."""
+    player = _make_player(config, is_mobile=True)
+    player.take_hit()
+    player.handle_event(_finger_down(0.8))
+    assert not player.jump.is_jumping
+
+
+def test_mobile_play_screen_shows_touch_guides(config):
+    """On mobile the jump button outline is drawn over the play screen."""
+    player = _make_player(config, is_mobile=True)
+    screen = pygame.display.get_surface()
+
+    screen.fill((0, 0, 0))
+    player.hud.draw_overlay(screen, "PLAYING")
+    radius = player.hud.touch_hints.JUMP_BUTTON_RADIUS
+    # Right-most edge of the jump button's ring, level with its centre.
+    ring = (screen.get_width() - 42, screen.get_height() - radius - 40)
+    assert screen.get_at(ring) != (0, 0, 0, 255)
+
+    overlay = player.hud.touch_hints.overlay(screen.get_size())
+    assert player.hud.touch_hints.overlay(screen.get_size()) is overlay, "Cached"
+
+
+def test_desktop_play_screen_has_no_touch_guides(config):
+    """Desktop players don't see the touch-zone guides."""
+    player = _make_player(config, is_mobile=False)
+    screen = pygame.display.get_surface()
+    screen.fill((0, 0, 0))
+    player.hud.draw_overlay(screen, "PLAYING")
+    assert (
+        pygame.mask.from_threshold(screen, (0, 0, 0), (1, 1, 1, 255)).count()
+        == screen.get_width() * screen.get_height()
+    )

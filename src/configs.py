@@ -63,6 +63,11 @@ class LavaType:
         """Width in pixels, scaled from height to keep the sprite's proportions."""
         return round(self.height * self.ASPECT_RATIO)
 
+    @staticmethod
+    def defaults() -> tuple["LavaType", ...]:
+        """Fallback when the config lists no lava types: the original magma."""
+        return (LavaType("magma", 50),)
+
     @classmethod
     def from_dict(cls, data: dict) -> "LavaType":
         """Create a LavaType from one entry of the config's lava_types list."""
@@ -74,9 +79,6 @@ class LavaType:
         )
 
 
-DEFAULT_LAVA_TYPES = (LavaType("magma", 50),)
-
-
 @dataclass
 class LavaConfig:
     """Static configuration values for the lava hazards."""
@@ -86,7 +88,7 @@ class LavaConfig:
     min_gap: float = 1.0
     max_gap: float = 2.0
     max_per_side: int = 3
-    types: tuple[LavaType, ...] = DEFAULT_LAVA_TYPES
+    types: tuple[LavaType, ...] = field(default_factory=LavaType.defaults)
 
     @classmethod
     def from_dict(cls, config: dict) -> "LavaConfig":
@@ -95,7 +97,7 @@ class LavaConfig:
         types = (
             tuple(LavaType.from_dict(t) for t in raw_types)
             if raw_types
-            else DEFAULT_LAVA_TYPES
+            else LavaType.defaults()
         )
         return cls(
             speed=config.get("lava_speed", 400.0),

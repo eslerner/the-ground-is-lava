@@ -36,7 +36,7 @@ class Player:
         return self.hud.lives
 
     def enable_mobile_mode(self) -> None:
-        """Switch player and HUD into phone/touch mode (tap to jump, no crouch)."""
+        """Switch player and HUD into phone/touch mode (touch to jump, no crouch)."""
         self.touch.enabled = True
         self.hud.is_mobile = True
 
@@ -53,17 +53,17 @@ class Player:
         self.jump.reset()
 
     def handle_event(self, event):
-        """Handle jump keys and touch input (drag to move, tap to jump)."""
+        """Handle jump keys and touch input (drag left half to move, touch right to jump)."""
         if is_touch_event(event):
             self.enable_mobile_mode()
 
         # Always track fingers, even while hurt, so a lifted finger is never
         # left "held" and steering the player after they recover.
-        tapped = self.touch.handle_event(event)
+        touch_jump = self.touch.handle_event(event)
         if self.hurt_state.is_hurt:
             return
 
-        if tapped or (event.type == pygame.KEYDOWN and event.key == pygame.K_w):
+        if touch_jump or (event.type == pygame.KEYDOWN and event.key == pygame.K_w):
             self.jump.trigger()
 
     def update(self, dt: float):
