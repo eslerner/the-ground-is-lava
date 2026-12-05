@@ -1,4 +1,4 @@
-"""Unit tests for mobile controls: tap to start, touch-zone jump/move, no crouch."""
+"""Unit tests for mobile controls: tap a difficulty, touch-zone jump/move, no crouch."""
 
 import os
 from collections import defaultdict
@@ -10,7 +10,8 @@ import pygame
 import pytest
 
 from configs import load_config
-from data_structs import StateKeys
+from data_structs import Difficulty, StateKeys
+from difficulty_menu import DifficultyMenu
 from event_handler import handle_events
 from lava import LavaLane, create_lanes
 from player import Player
@@ -54,7 +55,30 @@ def _post_and_handle(
     pygame.event.clear()
     for event in events:
         pygame.event.post(event)
-    handle_events(state, player, lanes)
+    handle_events(state, player, lanes, DifficultyMenu())
+
+
+def _button_center(difficulty: Difficulty) -> tuple[int, int]:
+    """Screen centre of a difficulty button on the 1280x720 test display."""
+    menu = DifficultyMenu()
+    index = menu.options.index(difficulty)
+    return menu.button_rects(pygame.display.get_surface().get_size())[index].center
+
+
+def _tap_button(difficulty: Difficulty, finger_id: int = 0) -> pygame.event.Event:
+    """A finger landing on a difficulty button (finger coords are 0..1)."""
+    x, y = _button_center(difficulty)
+    width, height = pygame.display.get_surface().get_size()
+    return pygame.event.Event(
+        pygame.FINGERDOWN, x=x / width, y=y / height, finger_id=finger_id
+    )
+
+
+def _click_button(difficulty: Difficulty, *, touch: bool = False):
+    """A mouse click on a difficulty button."""
+    return pygame.event.Event(
+        pygame.MOUSEBUTTONDOWN, button=1, pos=_button_center(difficulty), touch=touch
+    )
 
 
 def _state(phase: str) -> dict:
@@ -211,64 +235,80 @@ def test_desktop_player_can_still_crouch(config, monkeypatch):
     assert player.anim.is_crouching
 
 
-def test_tap_starts_game_on_mobile(config):
-    """Tapping the start screen begins the game on mobile."""
+def test_tap_on_difficulty_starts_game_on_mobile(config):
+    """Tapping a difficulty button on the start screen begins the game."""
     player = _make_player(config, is_mobile=True)
     lanes = create_lanes(1280, 500.0, config)
     state = _state("START")
-    _post_and_handle(state, player, lanes, _mouse_click())
+    _post_and_handle(state, player, lanes, _click_button(Difficulty.EASY))
     assert state["phase"] == "PLAYING"
+    assert all(lane.config.max_per_side == 1 for lane in lanes), "EASY settings"
 
 
-def test_first_touch_on_start_screen_enables_mobile_and_starts(config):
-    """A finger touch on the start screen switches to mobile mode and starts."""
+def test_first_touch_on_difficulty_enables_mobile_and_starts(config):
+    """A finger on a difficulty button switches to mobile mode and starts."""
     player = _make_player(config, is_mobile=False)
     lanes = create_lanes(1280, 500.0, config)
     state = _state("START")
-    _post_and_handle(state, player, lanes, _finger_down())
+    _post_and_handle(state, player, lanes, _tap_button(Difficulty.MID))
     assert player.is_mobile
     assert state["phase"] == "PLAYING"
 
 
-def test_starting_tap_does_not_also_jump(config):
-    """The whole tap that starts the game (down, SDL's mouse copy, up) never jumps."""
+def test_tap_outside_buttons_does_not_start(config):
+    """Tapping empty space on the start screen does nothing."""
     player = _make_player(config, is_mobile=True)
     lanes = create_lanes(1280, 500.0, config)
     state = _state("START")
+    _post_and_handle(state, player, lanes, _finger_down(0.5))
+    assert state["phase"] == "START"
+    assert player.is_mobile, "Any touch still switches on mobile mode"
+
+
+def test_starting_tap_does_not_also_jump(config):
+    """The whole tap that picks HARD (on the jump half) never makes the player jump."""
+    player = _make_player(config, is_mobile=True)
+    lanes = create_lanes(1280, 500.0, config)
+    state = _state("START")
+    hard_x = _button_center(Difficulty.HARD)[0] / 1280
+    assert hard_x > 0.5, "HARD sits on the jump half, so this tests the hand-off"
     _post_and_handle(
         state,
         player,
         lanes,
-        _finger_down(),
-        _mouse_click(touch=True),
-        _finger(pygame.FINGERUP),
+        _tap_button(Difficulty.HARD),
+        _click_button(Difficulty.HARD, touch=True),
+        _finger(pygame.FINGERUP, hard_x),
     )
     assert state["phase"] == "PLAYING"
     assert not player.jump.is_jumping
 
 
-def test_desktop_click_does_not_start_game(config):
-    """On desktop the start screen still waits for SPACE."""
+def test_desktop_click_on_difficulty_starts_game(config):
+    """On desktop, clicking a difficulty button also starts the game."""
     player = _make_player(config, is_mobile=False)
     lanes = create_lanes(1280, 500.0, config)
     state = _state("START")
-    _post_and_handle(state, player, lanes, _mouse_click())
-    assert state["phase"] == "START"
+    _post_and_handle(state, player, lanes, _mouse_click(x=10))
+    assert state["phase"] == "START", "A click away from the buttons does nothing"
+    _post_and_handle(state, player, lanes, _click_button(Difficulty.HARD))
+    assert state["phase"] == "PLAYING"
+    assert not player.is_mobile
 
 
 def test_tap_restarts_after_game_over(config):
-    """Tapping restarts after Game Over, but only once the fade has finished."""
+    """Picking a difficulty restarts after Game Over, but only once the fade ends."""
     player = _make_player(config, is_mobile=True)
     lanes = create_lanes(1280, 500.0, config)
     state = _state("GAME_OVER")
     player.hud.lives = 0
     player.hud.trigger_game_over()
 
-    _post_and_handle(state, player, lanes, _mouse_click())
+    _post_and_handle(state, player, lanes, _tap_button(Difficulty.MID))
     assert state["phase"] == "GAME_OVER"
 
     player.hud.game_over_timer = 0.0
-    _post_and_handle(state, player, lanes, _mouse_click())
+    _post_and_handle(state, player, lanes, _tap_button(Difficulty.MID))
     assert state["phase"] == "PLAYING"
     assert player.lives == player.hud.max_lives
 

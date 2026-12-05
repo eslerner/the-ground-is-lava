@@ -14,6 +14,7 @@ quality:
 
 test:
 	python3 -m uv run pytest
+	npm --prefix web test
 
 install:
 	python3 -m pip install -r requirements.txt

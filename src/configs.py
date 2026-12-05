@@ -6,6 +6,8 @@ from pathlib import Path
 
 from pygame import Vector2
 
+from data_structs import Difficulty
+
 
 def load_config(filepath=None) -> dict:
     """Load game configuration data from the JSON file in the parent directory."""
@@ -91,14 +93,30 @@ class LavaConfig:
     types: tuple[LavaType, ...] = field(default_factory=LavaType.defaults)
 
     @classmethod
-    def from_dict(cls, config: dict) -> "LavaConfig":
-        """Create a LavaConfig from a raw config dictionary."""
+    def from_dict(
+        cls, config: dict, difficulty: Difficulty | None = None
+    ) -> "LavaConfig":
+        """Create a LavaConfig from a raw config dictionary.
+
+        With a difficulty, that level's entry in config["difficulties"] overrides
+        the top-level lava_* values. lava_max_height leaves out taller types.
+        """
+        if difficulty is not None:
+            overrides = config.get("difficulties", {}).get(difficulty.value, {})
+            config = {**config, **overrides}
+
         raw_types = config.get("lava_types")
         types = (
             tuple(LavaType.from_dict(t) for t in raw_types)
             if raw_types
             else LavaType.defaults()
         )
+        max_height = config.get("lava_max_height")
+        if max_height is not None:
+            types = tuple(t for t in types if t.height <= max_height)
+            if not types:
+                raise ValueError(f"No lava type is {max_height}px tall or shorter")
+
         return cls(
             speed=config.get("lava_speed", 400.0),
             spawn_delay=config.get("lava_spawn_delay", 1.5),

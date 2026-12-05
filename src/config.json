@@ -8,9 +8,28 @@
   "player_radius": 40,
   "lava_speed": 400.0,
   "lava_spawn_delay": 1.5,
-  "lava_min_gap": 1.0,
-  "lava_max_gap": 2.0,
-  "lava_max_per_side": 3,
+  "difficulties": {
+    "easy": {
+      "lava_spawn_delay": 2.0,
+      "lava_min_gap": 2.5,
+      "lava_max_gap": 4.0,
+      "lava_max_per_side": 1,
+      "lava_max_height": 46
+    },
+    "mid": {
+      "lava_spawn_delay": 1.5,
+      "lava_min_gap": 1.6,
+      "lava_max_gap": 2.8,
+      "lava_max_per_side": 2,
+      "lava_max_height": 54
+    },
+    "hard": {
+      "lava_spawn_delay": 1.5,
+      "lava_min_gap": 1.0,
+      "lava_max_gap": 2.0,
+      "lava_max_per_side": 3
+    }
+  },
   "lava_types": [
     {
       "name": "magma",

@@ -95,31 +95,32 @@ def test_hud_draw_renders_hearts():
 
 
 def test_hud_draw_overlay_phases():
-    """Verify draw_overlay renders text in START, active GAME_OVER, and expired GAME_OVER phases."""
+    """The HUD overlay only shows the fading GAME OVER title.
+
+    The start and post-Game Over screens are drawn by the difficulty menu.
+    """
     screen = _init_headless_pygame()
     hud = HeadsUpDisplay()
 
-    # 1. START phase should draw "PRESS SPACE TO PLAY"
+    # 1. START phase: the difficulty menu draws, not the HUD
     screen.fill((0, 0, 0))
     hud.draw_overlay(screen, "START")
-    assert _has_non_black_pixels(screen), "START overlay should draw prompt text"
+    assert not _has_non_black_pixels(screen), "START is left to the difficulty menu"
 
     # 2. GAME_OVER with active timer should draw fading "GAME OVER"
     screen.fill((0, 0, 0))
     hud.trigger_game_over()
-    hud.update(2.0)
+    hud.update(1.0)
     hud.draw_overlay(screen, "GAME_OVER")
     assert _has_non_black_pixels(screen), "Active GAME_OVER overlay should draw text"
 
-    # 3. GAME_OVER after 10s elapsed should draw "PRESS SPACE TO PLAY"
+    # 3. GAME_OVER once faded: the difficulty menu takes over
     screen.fill((0, 0, 0))
     hud.update(10.0)
     hud.draw_overlay(screen, "GAME_OVER")
-    assert _has_non_black_pixels(
-        screen
-    ), "Expired GAME_OVER overlay should draw restart prompt"
+    assert not _has_non_black_pixels(screen), "Faded GAME_OVER is left to the menu"
 
-    # 4. PLAYING phase should draw nothing
+    # 4. PLAYING phase on desktop should draw nothing
     screen.fill((0, 0, 0))
     hud.draw_overlay(screen, "PLAYING")
     assert not _has_non_black_pixels(screen), "PLAYING phase should not draw an overlay"

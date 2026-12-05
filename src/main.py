@@ -7,9 +7,11 @@ import sys
 import pygame
 
 from configs import load_config
-from data_structs import Colors, StateKeys
+from data_structs import Colors, Difficulty, StateKeys
 from device_utils import is_phone_device
-from event_handler import handle_events
+from difficulty_menu import DifficultyMenu
+from event_handler import handle_events, is_menu_open
+from hud import TouchHints
 from lava import create_lanes
 from player import Player
 
@@ -19,6 +21,16 @@ def clamp_to_bounds(player: Player, arena_width: float):
     min_x = player.config.radius
     max_x = arena_width - player.config.radius
     player.pos.x = max(min_x, min(player.pos.x, max_x))
+
+
+def new_game_state() -> dict:
+    """Loop state for a freshly opened game: running, on the difficulty menu."""
+    return {
+        StateKeys.RUNNING: True,
+        StateKeys.DT: 0.0,
+        StateKeys.DIFFICULTY: Difficulty.MID,
+        "phase": "START",
+    }
 
 
 def init():
@@ -43,13 +55,7 @@ def init():
     )
     lanes = create_lanes(screen_width, center_height + height_offset * 1.3, config)
 
-    state = {
-        StateKeys.RUNNING: True,
-        StateKeys.DT: 0.0,
-        "phase": "START",
-    }
-
-    return screen, clock, state, player, lanes, config
+    return screen, clock, new_game_state(), player, lanes, DifficultyMenu(), config
 
 
 def update(state, player, lanes, arena_width: float):
@@ -79,10 +85,10 @@ def update(state, player, lanes, arena_width: float):
         if player.lives <= 0:
             state["phase"] = "GAME_OVER"
             player.hud.trigger_game_over()
-            send_score_to_react(player.hud.score)
+            send_score_to_react(player.hud.score, state[StateKeys.DIFFICULTY])
 
 
-def draw(screen, state, player, lanes):
+def draw(screen, state, player, lanes, menu):
     """Draw the items and UI overlays on screen."""
     screen.fill(Colors.BLACK)
     width, height = screen.get_size()
@@ -99,28 +105,44 @@ def draw(screen, state, player, lanes):
     player.draw(screen)
     player.draw_hud(screen)
     player.hud.draw_overlay(screen, state["phase"])
+    if is_menu_open(state, player):
+        menu.draw(
+            screen,
+            is_mobile=player.is_mobile,
+            controls_hint=TouchHints.CONTROLS_TEXT if player.is_mobile else None,
+        )
 
     pygame.display.flip()
 
 
-def send_score_to_react(score: int):
-    """Send score from pygame to react."""
+def game_over_message(score: int, difficulty: Difficulty) -> str:
+    """JSON message telling the React page a game ended, and at which difficulty.
+
+    The page keeps a separate high score for each difficulty.
+    """
+    return json.dumps(
+        {"type": "GAME_OVER", "score": score, "difficulty": difficulty.value}
+    )
+
+
+def send_score_to_react(score: int, difficulty: Difficulty):
+    """Send the final score and its difficulty from pygame to react."""
     if sys.platform == "emscripten":
         import platform  # pylint: disable=import-outside-toplevel
 
-        payload = json.dumps({"type": "GAME_OVER", "score": score})
+        payload = game_over_message(score, difficulty)
         platform.window.parent.postMessage(payload, "*")
 
 
 async def main():
     """Main game loop."""
-    screen, clock, state, player, lanes, config = init()
+    screen, clock, state, player, lanes, menu, config = init()
     fps = config.get("fps", 60)
 
     while state[StateKeys.RUNNING]:
-        handle_events(state, player, lanes)
+        handle_events(state, player, lanes, menu)
         update(state, player, lanes, screen.get_width())
-        draw(screen, state, player, lanes)
+        draw(screen, state, player, lanes, menu)
 
         await asyncio.sleep(0)
         state[StateKeys.DT] = clock.tick(fps) / 1000

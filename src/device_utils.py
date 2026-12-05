@@ -81,19 +81,3 @@ def is_phone_device(window: Any = None) -> bool:
 def is_touch_event(event: pygame.event.Event) -> bool:
     """Return True for a finger touching the screen."""
     return event.type == pygame.FINGERDOWN
-
-
-def is_tap_event(event: pygame.event.Event, *, is_mobile: bool) -> bool:
-    """Return True if the event is a single tap on a mobile device.
-
-    SDL may report one tap as both FINGERDOWN and a synthetic mouse click
-    (flagged with ``touch=True``); the synthetic click is ignored so one tap
-    never counts twice. Real mouse clicks only count as taps in mobile mode.
-    """
-    if is_touch_event(event):
-        return True
-    return (
-        is_mobile
-        and event.type == pygame.MOUSEBUTTONDOWN
-        and not getattr(event, "touch", False)
-    )

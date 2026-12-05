@@ -20,6 +20,14 @@ class Direction(IntEnum):
     RIGHT_TO_LEFT = -1
 
 
+class Difficulty(StrEnum):
+    """Selectable difficulty levels, in menu order. Values key config.json."""
+
+    EASY = "easy"
+    MID = "mid"
+    HARD = "hard"
+
+
 class MobileUserAgentToken(StrEnum):
     """Lowercase user-agent fragments that identify a phone or tablet browser."""
 
@@ -36,6 +44,7 @@ class StateKeys(StrEnum):
 
     RUNNING = "running"
     DT = "dt"
+    DIFFICULTY = "difficulty"
     PLAYER_POS = "player_pos"
     JUMP_Z = "jump_z"
     JUMP_VEL = "jump_vel"

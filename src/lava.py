@@ -6,7 +6,7 @@ from dataclasses import dataclass
 import pygame
 
 from configs import LavaConfig, LavaType
-from data_structs import Direction
+from data_structs import Difficulty, Direction
 from sprites import LavaSprites
 
 
@@ -35,16 +35,23 @@ class LavaCatalog:
     """The lava types in play, cycled in order so neighbours never look alike.
 
     One catalog is shared by every lane, so consecutive spawns on either side
-    take consecutive types. Frames are built once per type and direction.
+    take consecutive types. Frames are built once per type and direction, and
+    kept when the difficulty changes which types are in play.
     """
 
     def __init__(self, types: tuple[LavaType, ...]):
+        self._raw_frames = LavaSprites.load_raw()
+        self._frames: dict[tuple[LavaType, bool], list[pygame.Surface]] = {}
+        self.types: tuple[LavaType, ...] = ()
+        self.next_index = 0
+        self.use_types(types)
+
+    def use_types(self, types: tuple[LavaType, ...]):
+        """Switch the types in play and restart the cycle from the first."""
         if not types:
             raise ValueError("LavaCatalog needs at least one lava type")
         self.types = types
         self.next_index = 0
-        self._raw_frames = LavaSprites.load_raw()
-        self._frames: dict[tuple[int, bool], list[pygame.Surface]] = {}
 
     def next_type(self) -> int:
         """Return the index of the next type in the cycle and advance it."""
@@ -54,9 +61,9 @@ class LavaCatalog:
 
     def frames_for(self, index: int, flip: bool) -> list[pygame.Surface]:
         """Return (building on first use) the frames for a type and facing."""
-        key = (index, flip)
+        lava_type = self.types[index]
+        key = (lava_type, flip)
         if key not in self._frames:
-            lava_type = self.types[index]
             self._frames[key] = LavaSprites.build(
                 self._raw_frames,
                 (lava_type.width, lava_type.height),
@@ -183,20 +190,32 @@ class SpawnTimer:
 
 
 class LavaLane:
-    """Spawns and moves several lava characters entering from one side."""
+    """Spawns and moves several lava characters entering from one side.
+
+    presets holds the lava settings for each difficulty; set_difficulty picks
+    which one is live (MID until then).
+    """
 
     def __init__(
         self,
         path: LanePath,
-        config: LavaConfig,
+        presets: dict[Difficulty, LavaConfig],
         catalog: LavaCatalog,
         rng: random.Random | None = None,
     ):
         self.path = path
-        self.config = config
+        self.presets = presets
+        self.config = presets[Difficulty.MID]
         self.catalog = catalog
-        self.timer = SpawnTimer(config, rng or random.Random())
+        self.timer = SpawnTimer(self.config, rng or random.Random())
         self.lavas: list[Lava] = []
+
+    def set_difficulty(self, difficulty: Difficulty):
+        """Switch to a difficulty's lava settings and clear the lane."""
+        self.config = self.presets[difficulty]
+        self.timer.config = self.config
+        self.catalog.use_types(self.config.types)
+        self.reset()
 
     @property
     def direction(self) -> Direction:
@@ -257,6 +276,8 @@ def create_lanes(
     ground_y: float,
     config: dict,
     rng: random.Random | None = None,
+    *,
+    difficulty: Difficulty = Difficulty.MID,
 ) -> list[LavaLane]:
     """Create a left-to-right lane and a right-to-left lane that never overlap.
 
@@ -264,21 +285,22 @@ def create_lanes(
     upward, right-entering lava hangs below it and grows downward. Their
     y-ranges therefore never overlap whatever the lava heights.
     """
-    lava_config = LavaConfig.from_dict(config)
-    catalog = LavaCatalog(lava_config.types)
+    presets = {d: LavaConfig.from_dict(config, d) for d in Difficulty}
+    catalog = LavaCatalog(presets[difficulty].types)
     rng = rng or random.Random()
     anchor_y = int(ground_y)
-    return [
+    lanes = [
         LavaLane(
-            LanePath(screen_width, anchor_y, Direction.LEFT_TO_RIGHT, grows_up=True),
-            lava_config,
+            LanePath(screen_width, anchor_y, direction, grows_up=grows_up),
+            presets,
             catalog,
             rng,
-        ),
-        LavaLane(
-            LanePath(screen_width, anchor_y, Direction.RIGHT_TO_LEFT, grows_up=False),
-            lava_config,
-            catalog,
-            rng,
-        ),
+        )
+        for direction, grows_up in (
+            (Direction.LEFT_TO_RIGHT, True),
+            (Direction.RIGHT_TO_LEFT, False),
+        )
     ]
+    for lane in lanes:
+        lane.set_difficulty(difficulty)
+    return lanes

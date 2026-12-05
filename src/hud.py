@@ -50,7 +50,6 @@ class HudAssets:
         self.empty_heart_img.set_alpha(80)
 
         self.title_font = pygame.font.SysFont("arial", 72, bold=True)
-        self.prompt_font = pygame.font.SysFont("arial", 36)
         self.hud_font = pygame.font.SysFont("arial", 28, bold=True)
         self.hint_font = pygame.font.SysFont("arial", 26)
 
@@ -165,34 +164,20 @@ class HeadsUpDisplay:
         screen.blit(score_surf, score_rect)
 
     def draw_overlay(self, screen: pygame.Surface, phase: str) -> None:
-        """Draw touch guides in play, the start prompt, or Game Over -> restart."""
-        center = (screen.get_width() // 2, screen.get_height() // 2 - 40)
-        start_prompt = "TAP TO PLAY" if self.is_mobile else "PRESS SPACE TO PLAY"
+        """Draw touch guides in play, or the fading GAME OVER title.
 
+        The start screen and the post-Game Over screen belong to the
+        difficulty menu, which draws itself.
+        """
         if phase == "PLAYING":
             if self.is_mobile:
                 self.touch_hints.draw(screen)
-        elif phase == "START":
+        elif phase == "GAME_OVER" and self.game_over_timer > 0:
+            center = (screen.get_width() // 2, screen.get_height() // 2 - 40)
+            alpha = int(255 * (self.game_over_timer / self.game_over_duration))
             self._draw_centered_text(
-                screen, start_prompt, self.assets.prompt_font, center
+                screen, "GAME OVER", self.assets.title_font, center, alpha=alpha
             )
-            if self.is_mobile:
-                self._draw_centered_text(
-                    screen,
-                    TouchHints.CONTROLS_TEXT,
-                    self.assets.hint_font,
-                    (center[0], center[1] - 60),
-                )
-        elif phase == "GAME_OVER":
-            if self.game_over_timer > 0:
-                alpha = int(255 * (self.game_over_timer / self.game_over_duration))
-                self._draw_centered_text(
-                    screen, "GAME OVER", self.assets.title_font, center, alpha=alpha
-                )
-            else:
-                self._draw_centered_text(
-                    screen, start_prompt, self.assets.prompt_font, center
-                )
 
     @staticmethod
     def _draw_centered_text(

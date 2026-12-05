@@ -1,0 +1,386 @@
+"""Unit tests for difficulty settings and the difficulty selection menu."""
+
+import json
+import os
+import random
+
+import pygame
+import pytest
+
+# Run Pygame in headless mode (no physical display required)
+os.environ["SDL_VIDEODRIVER"] = "dummy"
+
+import main
+from configs import LavaConfig, load_config
+from data_structs import Difficulty, StateKeys
+from difficulty_menu import DifficultyMenu
+from event_handler import handle_events, is_menu_open
+from lava import create_lanes
+from main import draw, game_over_message, new_game_state
+from player import Player
+
+
+@pytest.fixture(name="config")
+def fixture_config() -> dict:
+    """Initialize headless Pygame at the game's resolution and load the config."""
+    pygame.init()
+    pygame.display.set_mode((1280, 720))
+    pygame.event.clear()
+    return load_config()
+
+
+def _presets(config: dict) -> list[LavaConfig]:
+    """EASY, MID, HARD lava settings, in that order."""
+    return [LavaConfig.from_dict(config, d) for d in Difficulty]
+
+
+def _key(key: int) -> pygame.event.Event:
+    return pygame.event.Event(pygame.KEYDOWN, key=key)
+
+
+def _click(pos, *, button: int = 1, touch: bool = False) -> pygame.event.Event:
+    return pygame.event.Event(
+        pygame.MOUSEBUTTONDOWN, button=button, pos=pos, touch=touch
+    )
+
+
+def _button_rect(menu: DifficultyMenu, difficulty: Difficulty) -> pygame.Rect:
+    rects = menu.button_rects(pygame.display.get_surface().get_size())
+    return rects[menu.options.index(difficulty)]
+
+
+def _game(config: dict, *, is_mobile: bool = False):
+    """A player, lanes, menu and state as main.init() would create them."""
+    player = Player(640.0, 478.0, config, is_mobile=is_mobile)
+    lanes = create_lanes(1280, 514.0, config, random.Random(0))
+    return player, lanes, DifficultyMenu(), new_game_state()
+
+
+def _send(state, player, lanes, menu, *events) -> None:
+    pygame.event.clear()
+    for event in events:
+        pygame.event.post(event)
+    handle_events(state, player, lanes, menu)
+
+
+# --- Difficulty settings -----------------------------------------------------
+
+
+def test_menu_lists_easy_mid_hard_in_order():
+    """The three difficulties, easiest first."""
+    assert [d.value for d in Difficulty] == ["easy", "mid", "hard"]
+
+
+def test_easier_difficulties_spawn_less_lava(config):
+    """Each step down allows fewer lava at once and waits longer between them."""
+    easy, mid, hard = _presets(config)
+    assert easy.max_per_side < mid.max_per_side < hard.max_per_side
+    assert easy.min_gap > mid.min_gap > hard.min_gap
+    assert easy.max_gap > mid.max_gap > hard.max_gap
+
+
+def test_easier_difficulties_leave_out_the_tallest_lava(config):
+    """EASY and MID skip the tallest types; HARD uses all ten."""
+    easy, mid, hard = _presets(config)
+    tallest = [max(t.height for t in preset.types) for preset in (easy, mid, hard)]
+    assert tallest == sorted(tallest)
+    assert tallest[0] < tallest[2]
+    assert len(easy.types) < len(mid.types) < len(hard.types) == 10
+
+
+def test_lava_speed_is_the_same_at_every_difficulty(config):
+    """Slower lava would make tall lava unjumpable, so speed doesn't change."""
+    assert len({preset.speed for preset in _presets(config)}) == 1
+
+
+def test_no_difficulty_uses_top_level_values(config):
+    """Without a difficulty, only the top-level lava_* values apply."""
+    assert len(LavaConfig.from_dict(config).types) == 10
+
+
+def test_missing_difficulty_entry_falls_back_to_top_level_values(config):
+    """A config without a difficulties section still works for every level."""
+    base = {k: v for k, v in config.items() if k != "difficulties"}
+    for difficulty in Difficulty:
+        assert LavaConfig.from_dict(base, difficulty) == LavaConfig.from_dict(base)
+
+
+def test_max_height_that_excludes_every_type_is_an_error(config):
+    """A max height below every lava type is a config mistake, not an empty game."""
+    broken = {**config, "difficulties": {"easy": {"lava_max_height": 5}}}
+    with pytest.raises(ValueError):
+        LavaConfig.from_dict(broken, Difficulty.EASY)
+
+
+# --- Lanes follow the chosen difficulty --------------------------------------
+
+
+def test_set_difficulty_switches_settings_and_clears_lane(config):
+    """Choosing a difficulty swaps in its settings and starts the lane fresh."""
+    lanes = create_lanes(1280, 514.0, config, difficulty=Difficulty.HARD)
+    for lane in lanes:
+        lane.spawn()
+
+    for lane in lanes:
+        lane.set_difficulty(Difficulty.EASY)
+
+    easy = LavaConfig.from_dict(config, Difficulty.EASY)
+    for lane in lanes:
+        assert lane.config == easy
+        assert lane.timer.config == easy
+        assert not lane.lavas
+    assert lanes[0].catalog.types == easy.types
+
+
+def _average_on_screen(config: dict, difficulty: Difficulty) -> float:
+    """Average lava on screen over 60 simulated seconds, never hitting the player."""
+    frame_dt = 1 / 60
+    player = Player(640.0, -10_000, config)  # far out of reach
+    lanes = create_lanes(1280, 514.0, config, random.Random(1), difficulty=difficulty)
+    max_per_side = lanes[0].config.max_per_side
+    total = 0
+    frames = int(60 / frame_dt)
+    for _ in range(frames):
+        for lane in lanes:
+            lane.update(frame_dt, player)
+            assert len(lane.lavas) <= max_per_side
+        total += sum(len(lane.lavas) for lane in lanes)
+    return total / frames
+
+
+def test_easier_difficulties_have_less_lava_on_screen(config):
+    """In play, EASY shows less lava than MID, which shows less than HARD."""
+    easy, mid, hard = (_average_on_screen(config, d) for d in Difficulty)
+    assert easy < mid < hard
+
+
+# --- Menu input --------------------------------------------------------------
+
+
+@pytest.mark.usefixtures("config")
+def test_menu_starts_on_mid():
+    """MID is highlighted until the player picks something else."""
+    assert DifficultyMenu().selected == Difficulty.MID
+
+
+@pytest.mark.usefixtures("config")
+def test_arrow_and_wasd_keys_move_highlight_without_choosing():
+    """Left/right (or A/D) move the highlight, stopping at either end."""
+    menu = DifficultyMenu()
+    assert menu.handle_event(_key(pygame.K_RIGHT)) is None
+    assert menu.selected == Difficulty.HARD
+    menu.handle_event(_key(pygame.K_d))
+    assert menu.selected == Difficulty.HARD, "Stops at the last option"
+    menu.handle_event(_key(pygame.K_LEFT))
+    menu.handle_event(_key(pygame.K_a))
+    menu.handle_event(_key(pygame.K_a))
+    assert menu.selected == Difficulty.EASY, "Stops at the first option"
+
+
+@pytest.mark.parametrize("key", [pygame.K_SPACE, pygame.K_RETURN, pygame.K_KP_ENTER])
+@pytest.mark.usefixtures("config")
+def test_confirm_keys_choose_highlighted(key):
+    """SPACE or ENTER picks the highlighted difficulty."""
+    menu = DifficultyMenu()
+    menu.handle_event(_key(pygame.K_LEFT))
+    assert menu.handle_event(_key(key)) == Difficulty.EASY
+
+
+@pytest.mark.parametrize(
+    ("key", "expected"),
+    [
+        (pygame.K_1, Difficulty.EASY),
+        (pygame.K_2, Difficulty.MID),
+        (pygame.K_3, Difficulty.HARD),
+    ],
+)
+@pytest.mark.usefixtures("config")
+def test_number_keys_choose_directly(key, expected):
+    """1, 2 and 3 pick EASY, MID and HARD straight away."""
+    menu = DifficultyMenu()
+    assert menu.handle_event(_key(key)) == expected
+    assert menu.selected == expected
+
+
+@pytest.mark.parametrize("difficulty", list(Difficulty))
+@pytest.mark.usefixtures("config")
+def test_clicking_a_button_chooses_it(difficulty):
+    """A left click on a button picks that difficulty."""
+    menu = DifficultyMenu()
+    assert (
+        menu.handle_event(_click(_button_rect(menu, difficulty).center)) == difficulty
+    )
+
+
+@pytest.mark.parametrize("difficulty", list(Difficulty))
+@pytest.mark.usefixtures("config")
+def test_tapping_a_button_chooses_it(difficulty):
+    """A finger on a button picks it (finger positions are 0..1 of the screen)."""
+    menu = DifficultyMenu()
+    x, y = _button_rect(menu, difficulty).center
+    event = pygame.event.Event(pygame.FINGERDOWN, x=x / 1280, y=y / 720, finger_id=0)
+    assert menu.handle_event(event) == difficulty
+
+
+@pytest.mark.usefixtures("config")
+def test_clicks_that_should_not_choose():
+    """Clicks off the buttons, right clicks and SDL's touch copies are ignored."""
+    menu = DifficultyMenu()
+    center = _button_rect(menu, Difficulty.EASY).center
+    assert menu.handle_event(_click((5, 5))) is None
+    assert menu.handle_event(_click(center, button=3)) is None
+    assert menu.handle_event(_click(center, touch=True)) is None
+    assert menu.selected == Difficulty.MID
+
+
+@pytest.mark.usefixtures("config")
+def test_buttons_fit_above_the_ground_without_overlapping():
+    """Buttons sit side by side on the dark upper half of the screen."""
+    rects = DifficultyMenu().button_rects((1280, 720))
+    for left, right in zip(rects, rects[1:]):
+        assert left.right < right.left
+    assert rects[0].left > 0 and rects[-1].right < 1280
+    assert all(rect.bottom < 360 for rect in rects)
+
+
+@pytest.mark.usefixtures("config")
+def test_menu_draws_title_and_highlights_selection():
+    """The title is drawn and only the selected button is filled in."""
+    screen = pygame.display.get_surface()
+    screen.fill((0, 0, 0))
+    menu = DifficultyMenu()
+    menu.draw(screen, is_mobile=False)
+
+    title_area = pygame.Rect(0, menu.TITLE_Y - 25, 1280, 50)
+    assert (
+        pygame.mask.from_threshold(
+            screen.subsurface(title_area), (255, 255, 255), (1, 1, 1, 255)
+        ).count()
+        > 0
+    )
+
+    def inside(difficulty):
+        rect = _button_rect(menu, difficulty)
+        return tuple(screen.get_at((rect.x + 12, rect.centery)))[:3]
+
+    assert inside(Difficulty.MID) == menu.HIGHLIGHT_COLOR
+    assert inside(Difficulty.EASY) == (0, 0, 0)
+    assert inside(Difficulty.HARD) == (0, 0, 0)
+
+
+# --- Game flow ---------------------------------------------------------------
+
+
+def test_start_screen_shows_menu_not_play(config):
+    """The game opens on the difficulty menu, and nothing starts by itself."""
+    player, lanes, menu, state = _game(config)
+    assert is_menu_open(state, player)
+    _send(state, player, lanes, menu, _key(pygame.K_w), _key(pygame.K_a))
+    assert state["phase"] == "START"
+
+
+def test_space_starts_on_the_highlighted_difficulty(config):
+    """SPACE still starts the game, at the highlighted difficulty (MID at first)."""
+    player, lanes, menu, state = _game(config)
+    _send(state, player, lanes, menu, _key(pygame.K_SPACE))
+    assert state["phase"] == "PLAYING"
+    assert lanes[0].config == LavaConfig.from_dict(config, Difficulty.MID)
+
+
+def test_choosing_easy_starts_an_easy_game(config):
+    """Arrow left then ENTER starts on EASY."""
+    player, lanes, menu, state = _game(config)
+    _send(state, player, lanes, menu, _key(pygame.K_LEFT), _key(pygame.K_RETURN))
+    assert state["phase"] == "PLAYING"
+    for lane in lanes:
+        assert lane.config == LavaConfig.from_dict(config, Difficulty.EASY)
+
+
+def test_menu_waits_for_game_over_fade_then_remembers_last_choice(config):
+    """After Game Over the menu returns, pre-selected on the last difficulty."""
+    player, lanes, menu, state = _game(config)
+    _send(state, player, lanes, menu, _key(pygame.K_3))
+    assert lanes[0].config == LavaConfig.from_dict(config, Difficulty.HARD)
+
+    state["phase"] = "GAME_OVER"
+    player.hud.lives = 0
+    player.hud.trigger_game_over()
+    assert not is_menu_open(state, player)
+    _send(state, player, lanes, menu, _key(pygame.K_1))
+    assert state["phase"] == "GAME_OVER", "Ignored while GAME OVER fades"
+
+    player.hud.game_over_timer = 0.0
+    assert is_menu_open(state, player)
+    assert menu.selected == Difficulty.HARD
+    _send(state, player, lanes, menu, _key(pygame.K_LEFT), _key(pygame.K_SPACE))
+    assert state["phase"] == "PLAYING"
+    assert player.lives == player.hud.max_lives
+    assert lanes[0].config == LavaConfig.from_dict(config, Difficulty.MID)
+
+
+def test_menu_is_drawn_only_on_menu_screens(config):
+    """main.draw shows the menu at the start, and hides it during play."""
+    player, lanes, menu, state = _game(config)
+    screen = pygame.display.get_surface()
+    point = _button_rect(menu, Difficulty.MID)
+    point = (point.x + 12, point.centery)
+
+    draw(screen, state, player, lanes, menu)
+    assert tuple(screen.get_at(point))[:3] == menu.HIGHLIGHT_COLOR
+
+    state["phase"] = "PLAYING"
+    draw(screen, state, player, lanes, menu)
+    assert tuple(screen.get_at(point))[:3] != menu.HIGHLIGHT_COLOR
+
+
+# --- Separate high scores per difficulty -------------------------------------
+
+
+@pytest.mark.parametrize("difficulty", list(Difficulty))
+def test_game_over_message_names_the_difficulty(difficulty):
+    """The React page gets the score and the difficulty it was earned on."""
+    message = json.loads(game_over_message(42, difficulty))
+    assert message == {"type": "GAME_OVER", "score": 42, "difficulty": difficulty.value}
+
+
+def test_chosen_difficulty_is_remembered_for_the_game(config):
+    """Picking a difficulty records it in the game state."""
+    player, lanes, menu, state = _game(config)
+    _send(state, player, lanes, menu, _key(pygame.K_1))
+    assert state[StateKeys.DIFFICULTY] == Difficulty.EASY
+
+
+@pytest.mark.parametrize(
+    ("key", "expected"),
+    [
+        (pygame.K_1, Difficulty.EASY),
+        (pygame.K_2, Difficulty.MID),
+        (pygame.K_3, Difficulty.HARD),
+    ],
+)
+def test_final_score_is_sent_with_its_difficulty(config, monkeypatch, key, expected):
+    """Losing the last life reports the score together with the difficulty played."""
+    sent = []
+    monkeypatch.setattr(
+        main, "send_score_to_react", lambda score, d: sent.append((score, d))
+    )
+    player, lanes, menu, state = _game(config)
+    _send(state, player, lanes, menu, _key(key))
+
+    player.hud.lives = 1
+    player.hud.score_tracker.score = 17
+    lava = lanes[0].spawn()
+    lava.x = player.pos.x - lava.rect.width / 2
+    lava.rect.x = int(lava.x)
+    main.update(state, player, lanes, 1280.0)
+
+    assert state["phase"] == "GAME_OVER"
+    assert sent == [(17, expected)]
+
+
+def test_new_game_opens_on_the_menu_at_mid():
+    """A fresh game is running, on the start menu, with MID as the default."""
+    state = new_game_state()
+    assert state[StateKeys.RUNNING]
+    assert state["phase"] == "START"
+    assert state[StateKeys.DIFFICULTY] == Difficulty.MID

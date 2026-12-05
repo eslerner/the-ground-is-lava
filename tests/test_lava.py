@@ -10,7 +10,8 @@ import pytest
 os.environ["SDL_VIDEODRIVER"] = "dummy"
 
 from configs import LavaConfig, LavaType, load_config
-from data_structs import Direction, StateKeys
+from data_structs import Difficulty, Direction, StateKeys
+from difficulty_menu import DifficultyMenu
 from event_handler import handle_events
 from lava import LavaCatalog, LavaLane, create_lanes
 from main import update
@@ -32,12 +33,21 @@ def _game_geometry(config: dict) -> tuple[float, float]:
     return center_height + height_offset, center_height + height_offset * 1.3
 
 
-def _game_setup(config: dict, seed: int = 0) -> tuple[Player, list[LavaLane]]:
-    """Player and lanes positioned as in the real game, with a seeded RNG."""
+def _game_setup(
+    config: dict, seed: int = 0, difficulty: Difficulty = Difficulty.HARD
+) -> tuple[Player, list[LavaLane]]:
+    """Player and lanes positioned as in the real game, with a seeded RNG.
+
+    Defaults to HARD: every lava type, the most lava at once.
+    """
     player_y, lava_ground_y = _game_geometry(config)
     player = Player(config["screen_width"] / 2, player_y, config)
     lanes = create_lanes(
-        config["screen_width"], lava_ground_y, config, random.Random(seed)
+        config["screen_width"],
+        lava_ground_y,
+        config,
+        random.Random(seed),
+        difficulty=difficulty,
     )
     return player, lanes
 
@@ -227,10 +237,15 @@ def test_taller_left_lava_reaches_higher(config):
     assert tops == sorted(tops, reverse=True)
 
 
-def _can_jump_over(config: dict, lane_index: int, type_index: int) -> bool:
+def _can_jump_over(
+    config: dict,
+    lane_index: int,
+    type_index: int,
+    difficulty: Difficulty = Difficulty.HARD,
+) -> bool:
     """Simulate frame by frame: is there a jump timing that clears this lava?"""
     frame_dt = 1 / 60
-    player, lanes = _game_setup(config)
+    player, lanes = _game_setup(config, difficulty=difficulty)
     lane = lanes[lane_index]
     for jump_frame in range(120):
         player.jump.reset()
@@ -253,28 +268,38 @@ def _can_jump_over(config: dict, lane_index: int, type_index: int) -> bool:
     return False
 
 
+@pytest.mark.parametrize("difficulty", list(Difficulty))
 @pytest.mark.parametrize("lane_index", [0, 1])
-def test_every_type_can_be_jumped(config, lane_index):
-    """No lava type is so tall that a well-timed jump can't clear it."""
-    for type_index in range(len(LavaConfig.from_dict(config).types)):
+def test_every_type_can_be_jumped(config, lane_index, difficulty):
+    """At every difficulty, no lava is too tall or slow for a well-timed jump."""
+    for type_index in range(len(LavaConfig.from_dict(config, difficulty).types)):
         assert _can_jump_over(
-            config, lane_index, type_index
-        ), f"Lava type {type_index} in lane {lane_index} cannot be jumped"
+            config, lane_index, type_index, difficulty
+        ), f"{difficulty}: lava type {type_index} in lane {lane_index} can't be jumped"
 
 
 def test_jump_check_catches_lava_that_is_too_tall(config):
     """Sanity check for the test above: a giant left-lane lava can't be cleared."""
-    config = {**config, "lava_types": [{"name": "giant", "height": 100}]}
+    config = {
+        **config,
+        "lava_types": [{"name": "giant", "height": 100}],
+        "difficulties": {},
+    }
     assert not _can_jump_over(config, 0, 0)
 
 
 # --- Multiple lava at once ---------------------------------------------------
 
 
-def _simulate(config: dict, seconds: float, seed: int = 0):
+def _simulate(
+    config: dict,
+    seconds: float,
+    seed: int = 0,
+    difficulty: Difficulty = Difficulty.HARD,
+):
     """Run both lanes with a player who never gets hit; yield each frame's lanes."""
     frame_dt = 1 / 60
-    player, lanes = _game_setup(config, seed)
+    player, lanes = _game_setup(config, seed, difficulty)
     player.pos.y = -10_000  # out of reach, so collisions never interrupt
     for _ in range(int(seconds / frame_dt)):
         for lane in lanes:
@@ -284,8 +309,9 @@ def _simulate(config: dict, seconds: float, seed: int = 0):
 
 @pytest.mark.parametrize("seed", [0, 1, 2])
 def test_two_or_three_lava_cross_from_each_side_at_once(config, seed):
-    """Each side regularly has 2-3 lava on screen together, never more than 3."""
-    max_per_side = LavaConfig.from_dict(config).max_per_side
+    """On HARD each side regularly has 2-3 lava on screen together, never more."""
+    max_per_side = LavaConfig.from_dict(config, Difficulty.HARD).max_per_side
+    assert max_per_side == 3
     peaks = [0, 0]
     for lanes in _simulate(config, 30.0, seed):
         for i, lane in enumerate(lanes):
@@ -376,7 +402,7 @@ def test_restart_clears_every_lane(config):
 
     pygame.event.clear()
     pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_SPACE))
-    handle_events(state, player, lanes)
+    handle_events(state, player, lanes, DifficultyMenu())
 
     assert state["phase"] == "PLAYING"
     for lane in lanes:

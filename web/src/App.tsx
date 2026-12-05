@@ -1,36 +1,34 @@
 import { useEffect, useState, useRef } from 'react';
 import './Game.css';
+import {
+  difficulties,
+  loadHighScores,
+  parseGameOver,
+  recordScore,
+  type GameResult,
+  type HighScores,
+} from './highScores.ts';
 
 type LockableOrientation = ScreenOrientation & {
   lock?: (orientation: 'landscape') => Promise<void>;
 };
 
 export default function App() {
-  const storageKey = 'the_ground_is_lava_high_score';
-  const [highScore, setHighScore] = useState<number>(() => {
-    const saved = localStorage.getItem(storageKey);
-    return saved ? parseInt(saved, 10) : 0;
-  });
-  const [lastScore, setLastScore] = useState<number | null>(null);
+  const [highScores, setHighScores] = useState<HighScores>(() =>
+    loadHighScores(localStorage),
+  );
+  const [lastRun, setLastRun] = useState<GameResult | null>(null);
   const iframeRef = useRef<HTMLIFrameElement>(null);
   // iPhone Safari can't fullscreen an iframe, so only offer it where it works.
   const canFullscreen = typeof document !== 'undefined' && document.fullscreenEnabled;
 
   useEffect(() => {
     const handleMessage = (event: MessageEvent) => {
-      try {
-        const data = typeof event.data === 'string' ? JSON.parse(event.data) : event.data;
-        if (data?.type === 'GAME_OVER' && typeof data.score === 'number') {
-          setLastScore(data.score);
-          setHighScore((prev) => {
-            const updated = Math.max(prev, data.score);
-            localStorage.setItem(storageKey, updated.toString());
-            return updated;
-          });
-        }
-      } catch {
-        // Ignore unrelated postMessage events (e.g., browser extensions)
-      }
+      // Unrelated postMessage events (e.g., browser extensions) parse to null.
+      const result = parseGameOver(event.data);
+      if (!result) return;
+      setLastRun(result);
+      setHighScores((prev) => recordScore(prev, result, localStorage));
     };
 
     window.addEventListener('message', handleMessage);
@@ -61,9 +59,19 @@ export default function App() {
       <header className="game-header">
         <h1>The Ground is Lava</h1>
         <div className="game-scores">
-          <div><strong>High Score:</strong> {highScore}</div>
-          {lastScore !== null && <div><strong>Last Run:</strong> {lastScore}</div>}
+          <strong>High Scores:</strong>
+          {difficulties().map((difficulty) => (
+            <div key={difficulty}>
+              <span className="difficulty-label">{difficulty}</span> {highScores[difficulty]}
+            </div>
+          ))}
         </div>
+        {lastRun !== null && (
+          <div className="last-run">
+            <strong>Last Run:</strong> {lastRun.score} on{' '}
+            <span className="difficulty-label">{lastRun.difficulty}</span>
+          </div>
+        )}
       </header>
 
       <p className="rotate-hint">Turn your phone sideways for a bigger game.</p>

@@ -7,9 +7,8 @@ from types import SimpleNamespace
 # Run Pygame in headless mode (no physical display required)
 os.environ["SDL_VIDEODRIVER"] = "dummy"
 
-import pygame
 
-from device_utils import is_mobile_user_agent, is_phone_device, is_tap_event
+from device_utils import is_mobile_user_agent, is_phone_device
 
 
 class UserAgent(StrEnum):
@@ -94,29 +93,3 @@ def test_bad_browser_values_do_not_crash():
     """Missing navigator or non-numeric touch points fall back to desktop."""
     assert not is_phone_device(SimpleNamespace())
     assert not is_phone_device(_fake_window(UserAgent.WINDOWS, max_touch_points="oops"))
-
-
-def test_finger_down_is_always_a_tap():
-    """A finger touch counts as a tap even before mobile mode is enabled."""
-    event = pygame.event.Event(pygame.FINGERDOWN, x=0.5, y=0.5)
-    assert is_tap_event(event, is_mobile=False)
-    assert is_tap_event(event, is_mobile=True)
-
-
-def test_mouse_click_is_tap_only_on_mobile():
-    """Desktop mouse clicks do nothing; on mobile a click is treated as a tap."""
-    event = pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=(0, 0))
-    assert not is_tap_event(event, is_mobile=False)
-    assert is_tap_event(event, is_mobile=True)
-
-
-def test_synthetic_touch_mouse_click_is_ignored():
-    """The mouse click SDL generates from a touch is not counted a second time."""
-    event = pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=(0, 0), touch=True)
-    assert not is_tap_event(event, is_mobile=True)
-
-
-def test_keyboard_is_not_a_tap():
-    """Key presses are never taps."""
-    event = pygame.event.Event(pygame.KEYDOWN, key=pygame.K_w)
-    assert not is_tap_event(event, is_mobile=True)
