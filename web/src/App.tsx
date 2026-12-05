@@ -1,6 +1,12 @@
 import { useEffect, useState, useRef } from 'react';
 import './Game.css';
 import {
+  enterFullscreen,
+  fullscreenOnTap,
+  isPhone,
+  type OrientationLock,
+} from './fullscreen.ts';
+import {
   difficulties,
   loadHighScores,
   parseGameOver,
@@ -9,18 +15,16 @@ import {
   type HighScores,
 } from './highScores.ts';
 
-type LockableOrientation = ScreenOrientation & {
-  lock?: (orientation: 'landscape') => Promise<void>;
-};
-
 export default function App() {
   const [highScores, setHighScores] = useState<HighScores>(() =>
     loadHighScores(localStorage),
   );
   const [lastRun, setLastRun] = useState<GameResult | null>(null);
   const iframeRef = useRef<HTMLIFrameElement>(null);
-  // iPhone Safari can't fullscreen an iframe, so only offer it where it works.
-  const canFullscreen = typeof document !== 'undefined' && document.fullscreenEnabled;
+  const stopAutoFullscreenRef = useRef<(() => void) | null>(null);
+  const phone = isPhone((query) => window.matchMedia(query));
+  // Phones go fullscreen by themselves; desktops get a button where supported.
+  const showFullscreenButton = !phone && document.fullscreenEnabled;
 
   useEffect(() => {
     const handleMessage = (event: MessageEvent) => {
@@ -35,22 +39,52 @@ export default function App() {
     return () => window.removeEventListener('message', handleMessage);
   }, []);
 
+  // Stop listening for fullscreen taps when the page goes away.
+  useEffect(() => {
+    const stopAutoFullscreen = stopAutoFullscreenRef;
+    return () => stopAutoFullscreen.current?.();
+  }, []);
+
   // Keep keyboard focus inside the Pygame canvas when clicked
   const focusGame = () => {
     iframeRef.current?.focus();
   };
 
-  // Fill the whole screen with the game and, where the browser allows it
-  // (Android Chrome), keep it in landscape.
+  // On phones, the first tap inside the game (and any tap after leaving
+  // fullscreen) makes the game page fullscreen and, on Android, landscape.
+  // The game is served from this site, so its taps can be heard here; the
+  // request is made by the game page itself, using its own tap.
+  const startAutoFullscreen = () => {
+    stopAutoFullscreenRef.current?.();
+    stopAutoFullscreenRef.current = null;
+    if (!phone) return;
+    try {
+      const gameWindow = iframeRef.current?.contentWindow;
+      const gameDocument = iframeRef.current?.contentDocument;
+      if (!gameWindow || !gameDocument) return;
+      stopAutoFullscreenRef.current = fullscreenOnTap(gameWindow, () =>
+        enterFullscreen(
+          gameDocument.documentElement,
+          gameDocument,
+          gameWindow.screen.orientation as OrientationLock,
+        ),
+      );
+    } catch {
+      // Game served from another site: its taps can't be heard. The
+      // responsive layout still fills the screen in landscape.
+    }
+  };
+
+  const handleFrameLoad = () => {
+    focusGame();
+    startAutoFullscreen();
+  };
+
+  // Desktop: fullscreen the game box on request.
   const goFullscreen = async () => {
     const frame = iframeRef.current;
     if (!frame) return;
-    try {
-      await frame.requestFullscreen();
-      await (screen.orientation as LockableOrientation).lock?.('landscape');
-    } catch {
-      // Fullscreen or orientation lock refused; the responsive layout still works.
-    }
+    await enterFullscreen(frame, document, screen.orientation as OrientationLock);
     focusGame();
   };
 
@@ -79,14 +113,14 @@ export default function App() {
       <iframe
         ref={iframeRef}
         className="game-frame"
-        onLoad={focusGame}
+        onLoad={handleFrameLoad}
         src={`${import.meta.env.BASE_URL}game-build/index.html`}
         title="The Ground is Lava"
         allow="autoplay; fullscreen"
         allowFullScreen
       />
 
-      {canFullscreen && (
+      {showFullscreenButton && (
         <button type="button" className="fullscreen-button" onClick={goFullscreen}>
           Play fullscreen
         </button>
