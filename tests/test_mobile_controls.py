@@ -56,7 +56,7 @@ def _post_and_handle(state: dict, player: Player, lava: Lava, *events) -> None:
     pygame.event.clear()
     for event in events:
         pygame.event.post(event)
-    handle_events(state, player, lava)
+    handle_events(state, player, [lava])
 
 
 def _state(phase: str) -> dict:

@@ -21,6 +21,23 @@ def clamp_to_bounds(player: Player, arena_width: float):
     player.pos.x = max(min_x, min(player.pos.x, max_x))
 
 
+def create_lavas(screen_width: int, ground_y: float, config: dict) -> list[Lava]:
+    """Create one lava lane per direction, stacked so their y-ranges never overlap.
+
+    The left-to-right lava sits with its bottom on ground_y. The right-to-left
+    lava's top starts exactly where the first lava's bottom ends, putting it in
+    the lane just in front of the first while still reaching the player's feet.
+    """
+    left_lava = Lava(screen_width, ground_y, config, Lava.LEFT_TO_RIGHT)
+    right_lava = Lava(
+        screen_width,
+        left_lava.rect.bottom + left_lava.config.height,
+        config,
+        Lava.RIGHT_TO_LEFT,
+    )
+    return [left_lava, right_lava]
+
+
 def init():
     """Initial setup of game vars."""
     pygame.init()
@@ -41,7 +58,7 @@ def init():
         config,
         is_mobile=is_phone_device(),
     )
-    lava = Lava(screen_width, center_height + height_offset * 1.3, config)
+    lavas = create_lavas(screen_width, center_height + height_offset * 1.3, config)
 
     state = {
         StateKeys.RUNNING: True,
@@ -49,10 +66,10 @@ def init():
         "phase": "START",
     }
 
-    return screen, clock, state, player, lava, config
+    return screen, clock, state, player, lavas, config
 
 
-def update(state, player, lava, arena_width: float):
+def update(state, player, lavas, arena_width: float):
     """Update the game based on current phase."""
     dt = state[StateKeys.DT]
 
@@ -66,19 +83,22 @@ def update(state, player, lava, arena_width: float):
 
     player.update(dt)
     clamp_to_bounds(player, arena_width)
-    lava.update(dt, player)
+    for lava in lavas:
+        lava.update(dt, player)
     player.hud.update(dt, active_gameplay=True)
 
-    if lava.check_collision(player):
-        player.take_hit()
-        lava.reset()
-        if player.lives <= 0:
-            state["phase"] = "GAME_OVER"
-            player.hud.trigger_game_over()
-            send_score_to_react(player.hud.score)
+    for lava in lavas:
+        if lava.check_collision(player):
+            player.take_hit()
+            lava.reset()
+            if player.lives <= 0:
+                state["phase"] = "GAME_OVER"
+                player.hud.trigger_game_over()
+                send_score_to_react(player.hud.score)
+            break
 
 
-def draw(screen, state, player, lava):
+def draw(screen, state, player, lavas):
     """Draw the items and UI overlays on screen."""
     screen.fill(Colors.BLACK)
     width, height = screen.get_size()
@@ -90,7 +110,8 @@ def draw(screen, state, player, lava):
         pygame.Rect(0, center_height, width, center_height),
     )
 
-    lava.draw(screen)
+    for lava in lavas:
+        lava.draw(screen)
     player.draw(screen)
     player.draw_hud(screen)
     player.hud.draw_overlay(screen, state["phase"])
@@ -109,13 +130,13 @@ def send_score_to_react(score: int):
 
 async def main():
     """Main game loop."""
-    screen, clock, state, player, lava, config = init()
+    screen, clock, state, player, lavas, config = init()
     fps = config.get("fps", 60)
 
     while state[StateKeys.RUNNING]:
-        handle_events(state, player, lava)
-        update(state, player, lava, screen.get_width())
-        draw(screen, state, player, lava)
+        handle_events(state, player, lavas)
+        update(state, player, lavas, screen.get_width())
+        draw(screen, state, player, lavas)
 
         await asyncio.sleep(0)
         state[StateKeys.DT] = clock.tick(fps) / 1000

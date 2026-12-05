@@ -9,8 +9,19 @@ from sprites import LavaSprites
 class LavaAnimation:
     """Cycles through the lava's bouncy animation frames."""
 
-    def __init__(self, target_size: tuple[int, int], frame_duration: float = 0.1):
+    def __init__(
+        self,
+        target_size: tuple[int, int],
+        frame_duration: float = 0.1,
+        *,
+        flip: bool = False,
+    ):
         self.sprites = LavaSprites.load(target_size)
+        if flip:
+            self.sprites.frames = [
+                pygame.transform.flip(frame, True, False)
+                for frame in self.sprites.frames
+            ]
         self.frame_index = 0
         self.timer = 0.0
         self.frame_duration = frame_duration
@@ -27,11 +38,27 @@ class LavaAnimation:
         return self.sprites.frames[self.frame_index]
 
 
-class Lava:
-    """Class representing the moving ground lava hazard."""
+class Lava:  # pylint: disable=too-many-instance-attributes
+    """Class representing the moving ground lava hazard.
 
-    def __init__(self, screen_width: int, ground_y: float, config: dict):
+    direction is 1 for lava that enters from the left and travels right, or
+    -1 for lava that enters from the right and travels left.
+    """
+
+    LEFT_TO_RIGHT = 1
+    RIGHT_TO_LEFT = -1
+
+    def __init__(
+        self,
+        screen_width: int,
+        ground_y: float,
+        config: dict,
+        direction: int = LEFT_TO_RIGHT,
+    ):
+        if direction not in (self.LEFT_TO_RIGHT, self.RIGHT_TO_LEFT):
+            raise ValueError(f"direction must be 1 or -1, got {direction}")
         self.screen_width = screen_width
+        self.direction = direction
         self.config = LavaConfig.from_dict(config)
 
         self.rect = pygame.Rect(0, 0, self.config.width, self.config.height)
@@ -39,12 +66,28 @@ class Lava:
         self.x = 0.0
         self.active = False
         self.spawn_timer = 0.0
-        self.anim = LavaAnimation((self.config.width, self.config.height))
+        self.anim = LavaAnimation(
+            (self.config.width, self.config.height),
+            flip=direction == self.RIGHT_TO_LEFT,
+        )
         self.reset()
 
+    @property
+    def spawn_x(self) -> float:
+        """X position just off-screen on the side this lava enters from."""
+        if self.direction == self.LEFT_TO_RIGHT:
+            return float(-self.config.width)
+        return float(self.screen_width)
+
+    def is_off_screen(self) -> bool:
+        """Return True once the lava has fully left the screen on its exit side."""
+        if self.direction == self.LEFT_TO_RIGHT:
+            return self.x > self.screen_width
+        return self.x + self.config.width < 0
+
     def reset(self):
-        """Reset lava position off-screen to the left and pause before next spawn."""
-        self.x = float(-self.config.width - 100)
+        """Reset lava position off-screen on its entry side and pause before spawn."""
+        self.x = self.spawn_x - self.direction * 100
         self.rect.x = int(self.x)
         self.active = False
         self.spawn_timer = self.config.spawn_delay
@@ -58,13 +101,13 @@ class Lava:
             self.spawn_timer -= dt
             if self.spawn_timer <= 0:
                 self.active = True
-                self.x = float(-self.config.width)
+                self.x = self.spawn_x
                 self.rect.x = int(self.x)
         else:
-            self.x += self.config.speed * dt
+            self.x += self.direction * self.config.speed * dt
             self.rect.x = int(self.x)
             self.anim.update(dt)
-            if self.x > self.screen_width:
+            if self.is_off_screen():
                 self.reset()
 
     def check_collision(self, player) -> bool:
