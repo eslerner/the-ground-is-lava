@@ -42,3 +42,23 @@ class PlayerSprites:
             crouch_right=crouch_right,
             crouch_left=crouch_left,
         )
+
+
+@dataclass
+class LavaSprites:
+    """Holds pre-scaled animation frames for the lava hazard."""
+
+    frames: list[pygame.Surface]
+
+    @classmethod
+    def load(cls, target_size: tuple[int, int]) -> "LavaSprites":
+        """Load lava_1..lava_8 from assets/images, scaled with crisp pixel edges."""
+        img_dir = Path(__file__).resolve().parent / "assets" / "images"
+        frames = [
+            pygame.transform.scale(
+                pygame.image.load(img_dir / f"lava_{i}.png").convert_alpha(),
+                target_size,
+            )
+            for i in range(1, 9)
+        ]
+        return cls(frames=frames)

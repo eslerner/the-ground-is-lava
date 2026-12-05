@@ -67,11 +67,12 @@ class HeadsUpDisplay:
 
     game_over_duration = 2.0
 
-    def __init__(self, max_lives: int = 3) -> None:
+    def __init__(self, max_lives: int = 3, *, is_mobile: bool = False) -> None:
         """Initialize lives, overlay state, score tracking, and HUD assets."""
         self.max_lives = max_lives
         self.lives = max_lives
         self.game_over_timer = 0.0
+        self.is_mobile = is_mobile
         self.score_tracker = ScoreTracker()
 
         assets_dir = Path(__file__).resolve().parent / "assets"
@@ -119,10 +120,11 @@ class HeadsUpDisplay:
     def draw_overlay(self, screen: pygame.Surface, phase: str) -> None:
         """Draw start prompt or fading Game Over -> restart prompt."""
         center = (screen.get_width() // 2, screen.get_height() // 2 - 40)
+        start_prompt = "TAP TO PLAY" if self.is_mobile else "PRESS SPACE TO PLAY"
 
         if phase == "START":
             self._draw_centered_text(
-                screen, "PRESS SPACE TO PLAY", self.assets.prompt_font, center
+                screen, start_prompt, self.assets.prompt_font, center
             )
         elif phase == "GAME_OVER":
             if self.game_over_timer > 0:
@@ -132,7 +134,7 @@ class HeadsUpDisplay:
                 )
             else:
                 self._draw_centered_text(
-                    screen, "PRESS SPACE TO PLAY", self.assets.prompt_font, center
+                    screen, start_prompt, self.assets.prompt_font, center
                 )
 
     @staticmethod

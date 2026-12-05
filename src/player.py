@@ -10,21 +10,28 @@ from states import AnimationState, HurtState, JumpState
 class Player:
     """Class to instantiate a player in the game."""
 
-    def __init__(self, x: float, y: float, config: dict):
+    def __init__(self, x: float, y: float, config: dict, *, is_mobile: bool = False):
+        """Initialize player position, configuration, sub-states, and HUD."""
         self.config = PlayerConfig.from_dict(config, x, y)
         self.pos = self.config.spawn_pos.copy()
+        self.is_mobile = is_mobile
 
         # Sub-states & UI
         sprite_size = (self.config.radius * 2, self.config.radius * 2)
         self.anim = AnimationState(sprite_size)
         self.jump = JumpState(self.config.gravity, self.config.jump_power)
         self.hurt_state = HurtState()
-        self.hud = HeadsUpDisplay()
+        self.hud = HeadsUpDisplay(is_mobile=is_mobile)
 
     @property
     def lives(self) -> int:
         """Return current player lives from the HUD."""
         return self.hud.lives
+
+    def enable_mobile_mode(self) -> None:
+        """Switch player and HUD into phone/touch mode without crouching."""
+        self.is_mobile = True
+        self.hud.is_mobile = True
 
     def take_hit(self):
         """Trigger hurt state, lose a life, and reset position."""
@@ -39,11 +46,16 @@ class Player:
         self.jump.reset()
 
     def handle_event(self, event):
-        """Handle individual Pygame events (like jump triggers)."""
+        """Handle individual Pygame events (like jump and touch triggers)."""
         if self.hurt_state.is_hurt:
             return
 
-        if event.type == pygame.KEYDOWN and event.key == pygame.K_w:
+        if event.type == pygame.FINGERDOWN:
+            self.enable_mobile_mode()
+            self.jump.trigger()
+        elif event.type == pygame.KEYDOWN and event.key == pygame.K_w:
+            self.jump.trigger()
+        elif self.is_mobile and event.type == pygame.MOUSEBUTTONDOWN:
             self.jump.trigger()
 
     def update(self, dt: float):
@@ -53,7 +65,9 @@ class Player:
             return  # Freeze movement while hurt
 
         keys = pygame.key.get_pressed()
-        is_crouching = keys[pygame.K_s] and not self.jump.is_jumping
+        is_crouching = (
+            not self.is_mobile and keys[pygame.K_s] and not self.jump.is_jumping
+        )
 
         move_dir = 0
         if not is_crouching:

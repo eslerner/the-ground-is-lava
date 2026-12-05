@@ -3,7 +3,28 @@
 import pygame
 
 from configs import LavaConfig
-from data_structs import Colors
+from sprites import LavaSprites
+
+
+class LavaAnimation:
+    """Cycles through the lava's bouncy animation frames."""
+
+    def __init__(self, target_size: tuple[int, int], frame_duration: float = 0.1):
+        self.sprites = LavaSprites.load(target_size)
+        self.frame_index = 0
+        self.timer = 0.0
+        self.frame_duration = frame_duration
+
+    def update(self, dt: float):
+        """Advance to the next frame once the frame duration has elapsed."""
+        self.timer += dt
+        if self.timer >= self.frame_duration:
+            self.timer -= self.frame_duration
+            self.frame_index = (self.frame_index + 1) % len(self.sprites.frames)
+
+    def get_current_frame(self) -> pygame.Surface:
+        """Return the active animation frame."""
+        return self.sprites.frames[self.frame_index]
 
 
 class Lava:
@@ -11,19 +32,20 @@ class Lava:
 
     def __init__(self, screen_width: int, ground_y: float, config: dict):
         self.screen_width = screen_width
-        self.ground_y = ground_y
         self.config = LavaConfig.from_dict(config)
 
         self.rect = pygame.Rect(0, 0, self.config.width, self.config.height)
+        self.rect.bottom = int(ground_y)
         self.x = 0.0
         self.active = False
         self.spawn_timer = 0.0
+        self.anim = LavaAnimation((self.config.width, self.config.height))
         self.reset()
 
     def reset(self):
         """Reset lava position off-screen to the left and pause before next spawn."""
         self.x = float(-self.config.width - 100)
-        self.rect.topleft = (int(self.x), int(self.ground_y - self.config.height))
+        self.rect.x = int(self.x)
         self.active = False
         self.spawn_timer = self.config.spawn_delay
 
@@ -41,6 +63,7 @@ class Lava:
         else:
             self.x += self.config.speed * dt
             self.rect.x = int(self.x)
+            self.anim.update(dt)
             if self.x > self.screen_width:
                 self.reset()
 
@@ -63,4 +86,4 @@ class Lava:
     def draw(self, screen):
         """Draw the lava hazard if active."""
         if self.active:
-            pygame.draw.rect(screen, Colors.ORANGE, self.rect)
+            screen.blit(self.anim.get_current_frame(), self.rect)
