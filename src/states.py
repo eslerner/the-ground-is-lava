@@ -77,8 +77,13 @@ class JumpState:
 class AnimationState:
     """Cycles through character walk and crouch frames based on movement state."""
 
-    def __init__(self, target_size: tuple[int, int], frame_duration: float = 0.1):
-        self.sprites = PlayerSprites.load(target_size)
+    def __init__(
+        self,
+        target_size: tuple[int, int],
+        crouch_height: int,
+        frame_duration: float = 0.1,
+    ):
+        self.sprites = PlayerSprites.load(target_size, crouch_height)
         self.frame_index = 0
         self.timer = 0.0
         self.frame_duration = frame_duration

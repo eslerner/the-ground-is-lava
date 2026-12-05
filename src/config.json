@@ -14,20 +14,29 @@
       "lava_min_gap": 2.5,
       "lava_max_gap": 4.0,
       "lava_max_per_side": 1,
-      "lava_max_height": 46
+      "lava_max_height": 46,
+      "flyer_spawn_delay": 10.0,
+      "flyer_min_gap": 10.0,
+      "flyer_max_gap": 14.0
     },
     "mid": {
       "lava_spawn_delay": 1.5,
       "lava_min_gap": 1.6,
       "lava_max_gap": 2.8,
       "lava_max_per_side": 2,
-      "lava_max_height": 54
+      "lava_max_height": 54,
+      "flyer_spawn_delay": 7.0,
+      "flyer_min_gap": 7.0,
+      "flyer_max_gap": 10.0
     },
     "hard": {
       "lava_spawn_delay": 1.5,
       "lava_min_gap": 1.0,
       "lava_max_gap": 2.0,
-      "lava_max_per_side": 3
+      "lava_max_per_side": 3,
+      "flyer_spawn_delay": 5.0,
+      "flyer_min_gap": 4.0,
+      "flyer_max_gap": 7.0
     }
   },
   "lava_types": [

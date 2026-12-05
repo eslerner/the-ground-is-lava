@@ -93,10 +93,11 @@ class DifficultyMenu:
             self.hint_font.render(hint, True, Colors.WHITE),
             (center_x, layout.hint_y),
         )
-        if controls_hint:
+        controls = controls_hint or (None if is_mobile else text.desktop_controls)
+        if controls:
             self._blit_centered(
                 screen,
-                self.hint_font.render(controls_hint, True, Colors.WHITE),
+                self.hint_font.render(controls, True, Colors.WHITE),
                 (center_x, layout.controls_y),
             )
 

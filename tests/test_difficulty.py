@@ -11,22 +11,13 @@ import pytest
 os.environ["SDL_VIDEODRIVER"] = "dummy"
 
 import main
-from configs import LavaConfig, MenuConfig, MenuKeys, MenuLayout, load_config
+from configs import LavaConfig, MenuConfig, MenuKeys, MenuLayout
 from data_structs import Difficulty, StateKeys
 from difficulty_menu import DifficultyMenu
 from event_handler import handle_events, is_menu_open
 from lava import create_lanes
 from main import draw, game_over_message, new_game_state
 from player import Player
-
-
-@pytest.fixture(name="config")
-def fixture_config() -> dict:
-    """Initialize headless Pygame at the game's resolution and load the config."""
-    pygame.init()
-    pygame.display.set_mode((1280, 720))
-    pygame.event.clear()
-    return load_config()
 
 
 def _presets(config: dict) -> list[LavaConfig]:
@@ -422,3 +413,37 @@ def test_menu_uses_injected_layout():
 def test_menu_can_start_on_another_difficulty():
     """The starting highlight is a constructor choice, not fixed."""
     assert DifficultyMenu(default=Difficulty.HARD).selected == Difficulty.HARD
+
+
+@pytest.mark.usefixtures("config")
+@pytest.mark.parametrize("is_mobile", [False, True])
+def test_menu_explains_the_controls(is_mobile):
+    """Desktop players are told about crouching; phones get the touch guide instead."""
+    screen = pygame.display.get_surface()
+    menu = DifficultyMenu()
+    row = pygame.Rect(0, menu.config.layout.controls_y - 15, 1280, 30)
+    touch_hint = "Drag on the left to move" if is_mobile else None
+
+    screen.fill((0, 0, 0))
+    menu.draw(screen, is_mobile=is_mobile, controls_hint=touch_hint)
+    drawn = pygame.mask.from_threshold(
+        screen.subsurface(row), (255, 255, 255), (1, 1, 1, 255)
+    ).count()
+    assert drawn > 0
+    assert "crouch" in menu.config.text.desktop_controls
+
+
+@pytest.mark.usefixtures("config")
+def test_mobile_menu_without_a_touch_hint_skips_the_controls_line():
+    """Crouch controls are never shown on a phone."""
+    screen = pygame.display.get_surface()
+    menu = DifficultyMenu()
+    row = pygame.Rect(0, menu.config.layout.controls_y - 15, 1280, 30)
+    screen.fill((0, 0, 0))
+    menu.draw(screen, is_mobile=True)
+    assert (
+        pygame.mask.from_threshold(
+            screen.subsurface(row), (255, 255, 255), (1, 1, 1, 255)
+        ).count()
+        == 0
+    )

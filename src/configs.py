@@ -25,6 +25,13 @@ def load_config(filepath=None) -> dict:
         return json.load(f)
 
 
+def with_difficulty(config: dict, difficulty: Difficulty | None) -> dict:
+    """The config with a difficulty's overrides (config["difficulties"]) applied."""
+    if difficulty is None:
+        return config
+    return {**config, **config.get("difficulties", {}).get(difficulty.value, {})}
+
+
 @dataclass
 class PlayerConfig:
     """Static configuration values for the player."""
@@ -34,6 +41,22 @@ class PlayerConfig:
     speed: float = 300.0
     gravity: float = -1400.0
     jump_power: float = 520.0
+    crouch_ratio: float = 0.8  # crouched height / standing height
+
+    @property
+    def standing_height(self) -> int:
+        """Height of the player's sprite and hitbox when standing."""
+        return self.radius * 2
+
+    @property
+    def crouching_height(self) -> int:
+        """Height of the player's sprite and hitbox when crouched."""
+        return int(self.standing_height * self.crouch_ratio)
+
+    @property
+    def jump_airtime(self) -> float:
+        """Seconds from take-off to landing."""
+        return 2 * self.jump_power / -self.gravity
 
     @classmethod
     def from_dict(cls, config: dict, x: float = 0.0, y: float = 0.0) -> "PlayerConfig":
@@ -44,6 +67,7 @@ class PlayerConfig:
             speed=config.get("player_speed", 300.0),
             gravity=config.get("gravity", -1400.0),
             jump_power=config.get("jump_power", 520.0),
+            crouch_ratio=config.get("player_crouch_ratio", 0.8),
         )
 
 
@@ -102,10 +126,7 @@ class LavaConfig:
         With a difficulty, that level's entry in config["difficulties"] overrides
         the top-level lava_* values. lava_max_height leaves out taller types.
         """
-        if difficulty is not None:
-            overrides = config.get("difficulties", {}).get(difficulty.value, {})
-            config = {**config, **overrides}
-
+        config = with_difficulty(config, difficulty)
         raw_types = config.get("lava_types")
         types = (
             tuple(LavaType.from_dict(t) for t in raw_types)
@@ -125,6 +146,47 @@ class LavaConfig:
             max_gap=config.get("lava_max_gap", 2.0),
             max_per_side=config.get("lava_max_per_side", 3),
             types=types,
+        )
+
+
+@dataclass(frozen=True)
+class FlyingLavaConfig:
+    """Flying lava: a winged lava that crosses at head height (desktop only).
+
+    The player crouches to let it pass. clear_gap is how long the screen stays
+    free of ground lava before and after a flyer, so the player is never asked
+    to crouch and jump at once. aspect_ratio is the full width (wings
+    included) over the height.
+    """
+
+    height: int = 30
+    aspect_ratio: float = 2.2
+    tint: tuple[int, int, int] = (255, 190, 60)
+    spawn_delay: float = 6.0
+    min_gap: float = 6.0
+    max_gap: float = 9.0
+    clear_gap: float = 1.0
+
+    @property
+    def lava_type(self) -> LavaType:
+        """The flyer as a lava type, sized wings and all."""
+        return LavaType("flyer", self.height, self.tint, self.aspect_ratio)
+
+    @classmethod
+    def from_dict(
+        cls, config: dict, difficulty: Difficulty | None = None
+    ) -> "FlyingLavaConfig":
+        """Create from flyer_* values, with a difficulty's overrides applied."""
+        config = with_difficulty(config, difficulty)
+        defaults = cls()
+        return cls(
+            height=config.get("flyer_height", defaults.height),
+            aspect_ratio=defaults.aspect_ratio,
+            tint=tuple(config.get("flyer_tint", defaults.tint)),
+            spawn_delay=config.get("flyer_spawn_delay", defaults.spawn_delay),
+            min_gap=config.get("flyer_min_gap", defaults.min_gap),
+            max_gap=config.get("flyer_max_gap", defaults.max_gap),
+            clear_gap=config.get("flyer_clear_gap", defaults.clear_gap),
         )
 
 
@@ -154,6 +216,9 @@ class MenuText:
     title: str = "SELECT A DIFFICULTY:"
     desktop_hint: str = "Arrows or A/D, then SPACE  -  or press 1, 2, 3  -  or click"
     mobile_hint: str = "Tap a difficulty to start"
+    desktop_controls: str = (
+        "A/D to move  -  W to jump  -  S to crouch under flying lava"
+    )
 
 
 @dataclass(frozen=True)

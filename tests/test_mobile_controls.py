@@ -7,9 +7,7 @@ from collections import defaultdict
 os.environ["SDL_VIDEODRIVER"] = "dummy"
 
 import pygame
-import pytest
 
-from configs import load_config
 from data_structs import Difficulty, StateKeys
 from difficulty_menu import DifficultyMenu
 from event_handler import handle_events
@@ -34,15 +32,6 @@ def _mouse_click(*, touch: bool = False, x: int = 1000) -> pygame.event.Event:
     return pygame.event.Event(
         pygame.MOUSEBUTTONDOWN, button=1, pos=(x, 10), touch=touch
     )
-
-
-@pytest.fixture(name="config")
-def fixture_config() -> dict:
-    """Initialize headless Pygame and load the game config."""
-    pygame.init()
-    pygame.display.set_mode((1280, 720))  # Required for .convert_alpha()
-    pygame.event.clear()
-    return load_config()
 
 
 def _make_player(config: dict, *, is_mobile: bool) -> Player:

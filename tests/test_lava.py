@@ -9,21 +9,13 @@ import pytest
 # Run Pygame in headless mode (no physical display required)
 os.environ["SDL_VIDEODRIVER"] = "dummy"
 
-from configs import LavaConfig, LavaType, load_config
+from configs import LavaConfig, LavaType
 from data_structs import Difficulty, Direction, StateKeys
 from difficulty_menu import DifficultyMenu
 from event_handler import handle_events
 from lava import LavaCatalog, LavaLane, create_lanes
 from main import update
 from player import Player
-
-
-@pytest.fixture(name="config")
-def fixture_config() -> dict:
-    """Initialize headless Pygame and load the game config."""
-    pygame.init()
-    pygame.display.set_mode((1, 1))  # Required for .convert_alpha()
-    return load_config()
 
 
 def _game_geometry(config: dict) -> tuple[float, float]:

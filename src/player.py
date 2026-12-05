@@ -20,7 +20,7 @@ class Player:
 
         # Sub-states & UI
         sprite_size = (self.config.radius * 2, self.config.radius * 2)
-        self.anim = AnimationState(sprite_size)
+        self.anim = AnimationState(sprite_size, self.config.crouching_height)
         self.jump = JumpState(self.config.gravity, self.config.jump_power)
         self.hurt_state = HurtState()
         self.hud = HeadsUpDisplay(is_mobile=is_mobile)
@@ -29,6 +29,28 @@ class Player:
     def is_mobile(self) -> bool:
         """Return True when playing with touch controls (phone/tablet)."""
         return self.touch.enabled
+
+    @property
+    def is_crouching(self) -> bool:
+        """True while ducking (desktop only, and never mid-jump)."""
+        return self.anim.is_crouching
+
+    def hitbox(self) -> pygame.Rect:
+        """The area lava must touch to hit the player.
+
+        Feet stay on the ground line (lifted by any jump); crouching lowers
+        the top to the crouch sprite's height, so flying lava passes over.
+        """
+        width = self.config.standing_height
+        height = (
+            self.config.crouching_height
+            if self.is_crouching
+            else self.config.standing_height
+        )
+        feet_y = self.pos.y + self.config.radius - self.jump.z
+        return pygame.Rect(
+            self.pos.x - self.config.radius, feet_y - height, width, height
+        )
 
     @property
     def lives(self) -> int:

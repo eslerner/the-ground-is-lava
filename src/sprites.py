@@ -1,5 +1,6 @@
 """Module to contain logic specifically for sprites."""
 
+import math
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -16,7 +17,7 @@ class PlayerSprites:
     crouch_left: pygame.Surface
 
     @classmethod
-    def load(cls, target_size: tuple[int, int]) -> "PlayerSprites":
+    def load(cls, target_size: tuple[int, int], crouch_height: int) -> "PlayerSprites":
         """Load walk cycle and crouch images from assets/images and pre-flip them."""
         current_dir = Path(__file__).resolve().parent
         img_dir = current_dir / "assets" / "images"
@@ -32,7 +33,7 @@ class PlayerSprites:
 
         raw_crouch = pygame.image.load(img_dir / "crouched.png").convert_alpha()
         raw_crouch = raw_crouch.subsurface(raw_crouch.get_bounding_rect())
-        crouch_size = (target_size[0], int(target_size[1] * 0.8))
+        crouch_size = (target_size[0], crouch_height)
         crouch_right = pygame.transform.smoothscale(raw_crouch, crouch_size)
         crouch_left = pygame.transform.flip(crouch_right, True, False)
 
@@ -92,3 +93,49 @@ class LavaSprites:
                 frame = pygame.transform.flip(frame, True, False)
             frames.append(frame)
         return cls(frames=frames)
+
+    @classmethod
+    def build_flyer(
+        cls,
+        raw_frames: list[pygame.Surface],
+        target_size: tuple[int, int],
+        *,
+        tint: tuple[int, int, int],
+        flip: bool = False,
+    ) -> "LavaSprites":
+        """Frames for flying lava: a tinted lava body with flapping wings.
+
+        target_size is the whole sprite, wings included. The body keeps the lava
+        art's proportions in the middle; the wings fill the space either side
+        and beat once per animation cycle.
+        """
+        height = target_size[1]
+        body_width = round(height * 0.9)
+        frames = []
+        for index, raw in enumerate(raw_frames):
+            frame = pygame.Surface(target_size, pygame.SRCALPHA)
+            beat = math.cos(2 * math.pi * index / len(raw_frames))
+            cls._draw_wings(frame, body_width, beat)
+            body = pygame.transform.scale(tint_surface(raw, tint), (body_width, height))
+            frame.blit(body, ((target_size[0] - body_width) // 2, 0))
+            if flip:
+                frame = pygame.transform.flip(frame, True, False)
+            frames.append(frame)
+        return cls(frames=frames)
+
+    @staticmethod
+    def _draw_wings(frame: pygame.Surface, body_width: int, beat: float) -> None:
+        """Draw a wing either side of the body; beat (-1..1) raises or lowers tips."""
+        width, height = frame.get_size()
+        body_left = (width - body_width) // 2
+        root_y = height * 0.55
+        tip_y = root_y - beat * height * 0.45
+        for side in (-1, 1):
+            root_x = body_left + body_width * (0.25 if side < 0 else 0.75)
+            wing = [
+                (root_x, root_y - height * 0.2),
+                (0 if side < 0 else width - 1, tip_y),
+                (root_x + side * (width - body_width) * 0.25, root_y + height * 0.2),
+            ]
+            pygame.draw.polygon(frame, (90, 25, 20), wing)
+            pygame.draw.polygon(frame, (255, 140, 40), wing, width=2)

@@ -119,16 +119,7 @@ class Lava:
         if player.hurt_state.is_hurt:
             return False
 
-        radius = player.config.radius
-        player_visual_y = player.pos.y - player.jump.z
-
-        player_rect = pygame.Rect(
-            player.pos.x - radius,
-            player_visual_y - radius,
-            radius * 2,
-            radius * 2,
-        )
-        return player_rect.colliderect(self.rect)
+        return player.hitbox().colliderect(self.rect)
 
     def draw(self, screen):
         """Draw the current animation frame."""
@@ -209,6 +200,7 @@ class LavaLane:
         self.catalog = catalog
         self.timer = SpawnTimer(self.config, rng or random.Random())
         self.lavas: list[Lava] = []
+        self.hold_spawns = False  # set by the flying lava to keep the screen clear
 
     def set_difficulty(self, difficulty: Difficulty):
         """Switch to a difficulty's lava settings and clear the lane."""
@@ -216,6 +208,11 @@ class LavaLane:
         self.timer.config = self.config
         self.catalog.use_types(self.config.types)
         self.reset()
+
+    @property
+    def drawn_over_player(self) -> bool:
+        """Ground lava is drawn behind the player."""
+        return False
 
     @property
     def direction(self) -> Direction:
@@ -253,7 +250,8 @@ class LavaLane:
             if not lava.is_off_screen(self.path.screen_width)
         ]
 
-        if self.timer.tick(dt) and len(self.lavas) < self.config.max_per_side:
+        due = self.timer.tick(dt)
+        if due and not self.hold_spawns and len(self.lavas) < self.config.max_per_side:
             self.spawn()
 
     def check_collision(self, player) -> bool:
@@ -263,6 +261,7 @@ class LavaLane:
     def reset(self):
         """Clear the lane and wait the start-up delay before spawning again."""
         self.lavas.clear()
+        self.hold_spawns = False
         self.timer.restart()
 
     def draw(self, screen):

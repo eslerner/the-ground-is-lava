@@ -11,7 +11,7 @@ from data_structs import Colors, Difficulty, StateKeys
 from device_utils import is_phone_device
 from difficulty_menu import DifficultyMenu
 from event_handler import handle_events, is_menu_open
-from lava import create_lanes
+from flying_lava import create_hazards
 from player import Player
 
 
@@ -52,7 +52,9 @@ def init():
         config,
         is_mobile=is_phone_device(),
     )
-    lanes = create_lanes(screen_width, center_height + height_offset * 1.3, config)
+    lanes = create_hazards(
+        screen_width, center_height + height_offset * 1.3, player.config, config
+    )
 
     return (
         screen,
@@ -107,9 +109,14 @@ def draw(screen, state, player, lanes, menu):
         pygame.Rect(0, center_height, width, center_height),
     )
 
+    # Ground lava sits behind the player; flying lava passes in front.
     for lane in lanes:
-        lane.draw(screen)
+        if not lane.drawn_over_player:
+            lane.draw(screen)
     player.draw(screen)
+    for lane in lanes:
+        if lane.drawn_over_player:
+            lane.draw(screen)
     player.draw_hud(screen)
     player.hud.draw_overlay(screen, state["phase"])
     if is_menu_open(state, player):

@@ -28,6 +28,21 @@ class Difficulty(StrEnum):
     HARD = "hard"
 
 
+class FlyerPhase(StrEnum):
+    """Where the flying-lava cycle is; ground lava is held back outside GROUND.
+
+    GROUND: normal play, counting down to the next flyer.
+    WAITING: a flyer is due; no new ground lava, waiting for the screen to clear.
+    FLYING: a flyer is crossing.
+    COOLDOWN: the flyer has gone; a short pause before ground lava returns.
+    """
+
+    GROUND = "ground"
+    WAITING = "waiting"
+    FLYING = "flying"
+    COOLDOWN = "cooldown"
+
+
 class MobileUserAgentToken(StrEnum):
     """Lowercase user-agent fragments that identify a phone or tablet browser."""
 
