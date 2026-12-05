@@ -10,7 +10,7 @@ from configs import load_config
 from data_structs import Colors, StateKeys
 from device_utils import is_phone_device
 from event_handler import handle_events
-from lava import Lava
+from lava import create_lanes
 from player import Player
 
 
@@ -19,23 +19,6 @@ def clamp_to_bounds(player: Player, arena_width: float):
     min_x = player.config.radius
     max_x = arena_width - player.config.radius
     player.pos.x = max(min_x, min(player.pos.x, max_x))
-
-
-def create_lavas(screen_width: int, ground_y: float, config: dict) -> list[Lava]:
-    """Create one lava lane per direction, stacked so their y-ranges never overlap.
-
-    The left-to-right lava sits with its bottom on ground_y. The right-to-left
-    lava's top starts exactly where the first lava's bottom ends, putting it in
-    the lane just in front of the first while still reaching the player's feet.
-    """
-    left_lava = Lava(screen_width, ground_y, config, Lava.LEFT_TO_RIGHT)
-    right_lava = Lava(
-        screen_width,
-        left_lava.rect.bottom + left_lava.config.height,
-        config,
-        Lava.RIGHT_TO_LEFT,
-    )
-    return [left_lava, right_lava]
 
 
 def init():
@@ -58,7 +41,7 @@ def init():
         config,
         is_mobile=is_phone_device(),
     )
-    lavas = create_lavas(screen_width, center_height + height_offset * 1.3, config)
+    lanes = create_lanes(screen_width, center_height + height_offset * 1.3, config)
 
     state = {
         StateKeys.RUNNING: True,
@@ -66,10 +49,10 @@ def init():
         "phase": "START",
     }
 
-    return screen, clock, state, player, lavas, config
+    return screen, clock, state, player, lanes, config
 
 
-def update(state, player, lavas, arena_width: float):
+def update(state, player, lanes, arena_width: float):
     """Update the game based on current phase."""
     dt = state[StateKeys.DT]
 
@@ -83,22 +66,23 @@ def update(state, player, lavas, arena_width: float):
 
     player.update(dt)
     clamp_to_bounds(player, arena_width)
-    for lava in lavas:
-        lava.update(dt, player)
+    for lane in lanes:
+        lane.update(dt, player)
     player.hud.update(dt, active_gameplay=True)
 
-    for lava in lavas:
-        if lava.check_collision(player):
-            player.take_hit()
-            lava.reset()
-            if player.lives <= 0:
-                state["phase"] = "GAME_OVER"
-                player.hud.trigger_game_over()
-                send_score_to_react(player.hud.score)
-            break
+    if any(lane.check_collision(player) for lane in lanes):
+        player.take_hit()
+        # Clear every lane so the respawned player isn't hit by lava already
+        # waiting at the spawn point when the hurt freeze ends.
+        for lane in lanes:
+            lane.reset()
+        if player.lives <= 0:
+            state["phase"] = "GAME_OVER"
+            player.hud.trigger_game_over()
+            send_score_to_react(player.hud.score)
 
 
-def draw(screen, state, player, lavas):
+def draw(screen, state, player, lanes):
     """Draw the items and UI overlays on screen."""
     screen.fill(Colors.BLACK)
     width, height = screen.get_size()
@@ -110,8 +94,8 @@ def draw(screen, state, player, lavas):
         pygame.Rect(0, center_height, width, center_height),
     )
 
-    for lava in lavas:
-        lava.draw(screen)
+    for lane in lanes:
+        lane.draw(screen)
     player.draw(screen)
     player.draw_hud(screen)
     player.hud.draw_overlay(screen, state["phase"])
@@ -130,13 +114,13 @@ def send_score_to_react(score: int):
 
 async def main():
     """Main game loop."""
-    screen, clock, state, player, lavas, config = init()
+    screen, clock, state, player, lanes, config = init()
     fps = config.get("fps", 60)
 
     while state[StateKeys.RUNNING]:
-        handle_events(state, player, lavas)
-        update(state, player, lavas, screen.get_width())
-        draw(screen, state, player, lavas)
+        handle_events(state, player, lanes)
+        update(state, player, lanes, screen.get_width())
+        draw(screen, state, player, lanes)
 
         await asyncio.sleep(0)
         state[StateKeys.DT] = clock.tick(fps) / 1000

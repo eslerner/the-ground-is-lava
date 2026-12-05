@@ -1,27 +1,22 @@
-"""Module for the moving lava hazard."""
+"""Module for the moving lava hazards."""
+
+import random
+from dataclasses import dataclass
 
 import pygame
 
-from configs import LavaConfig
+from configs import LavaConfig, LavaType
 from sprites import LavaSprites
+
+LEFT_TO_RIGHT = 1
+RIGHT_TO_LEFT = -1
 
 
 class LavaAnimation:
-    """Cycles through the lava's bouncy animation frames."""
+    """Cycles through a lava character's bouncy animation frames."""
 
-    def __init__(
-        self,
-        target_size: tuple[int, int],
-        frame_duration: float = 0.1,
-        *,
-        flip: bool = False,
-    ):
-        self.sprites = LavaSprites.load(target_size)
-        if flip:
-            self.sprites.frames = [
-                pygame.transform.flip(frame, True, False)
-                for frame in self.sprites.frames
-            ]
+    def __init__(self, frames: list[pygame.Surface], frame_duration: float = 0.1):
+        self.frames = frames
         self.frame_index = 0
         self.timer = 0.0
         self.frame_duration = frame_duration
@@ -31,88 +26,90 @@ class LavaAnimation:
         self.timer += dt
         if self.timer >= self.frame_duration:
             self.timer -= self.frame_duration
-            self.frame_index = (self.frame_index + 1) % len(self.sprites.frames)
+            self.frame_index = (self.frame_index + 1) % len(self.frames)
 
     def get_current_frame(self) -> pygame.Surface:
         """Return the active animation frame."""
-        return self.sprites.frames[self.frame_index]
+        return self.frames[self.frame_index]
 
 
-class Lava:  # pylint: disable=too-many-instance-attributes
-    """Class representing the moving ground lava hazard.
+class LavaCatalog:
+    """The lava types in play, cycled in order so neighbours never look alike.
 
-    direction is 1 for lava that enters from the left and travels right, or
-    -1 for lava that enters from the right and travels left.
+    One catalog is shared by every lane, so consecutive spawns on either side
+    take consecutive types. Frames are built once per type and direction.
     """
 
-    LEFT_TO_RIGHT = 1
-    RIGHT_TO_LEFT = -1
+    def __init__(self, types: tuple[LavaType, ...]):
+        if not types:
+            raise ValueError("LavaCatalog needs at least one lava type")
+        self.types = types
+        self.next_index = 0
+        self._raw_frames = LavaSprites.load_raw()
+        self._frames: dict[tuple[int, bool], list[pygame.Surface]] = {}
+
+    def next_type(self) -> int:
+        """Return the index of the next type in the cycle and advance it."""
+        index = self.next_index
+        self.next_index = (self.next_index + 1) % len(self.types)
+        return index
+
+    def frames_for(self, index: int, flip: bool) -> list[pygame.Surface]:
+        """Return (building on first use) the frames for a type and facing."""
+        key = (index, flip)
+        if key not in self._frames:
+            lava_type = self.types[index]
+            self._frames[key] = LavaSprites.build(
+                self._raw_frames,
+                (lava_type.width, lava_type.height),
+                tint=lava_type.tint,
+                flip=flip,
+            ).frames
+        return self._frames[key]
+
+
+class Lava:
+    """A single lava character crossing the screen in one direction."""
 
     def __init__(
         self,
-        screen_width: int,
-        ground_y: float,
-        config: dict,
-        direction: int = LEFT_TO_RIGHT,
+        lava_type: LavaType,
+        frames: list[pygame.Surface],
+        rect: pygame.Rect,
+        velocity: float,
     ):
-        if direction not in (self.LEFT_TO_RIGHT, self.RIGHT_TO_LEFT):
-            raise ValueError(f"direction must be 1 or -1, got {direction}")
-        self.screen_width = screen_width
-        self.direction = direction
-        self.config = LavaConfig.from_dict(config)
-
-        self.rect = pygame.Rect(0, 0, self.config.width, self.config.height)
-        self.rect.bottom = int(ground_y)
-        self.x = 0.0
-        self.active = False
-        self.spawn_timer = 0.0
-        self.anim = LavaAnimation(
-            (self.config.width, self.config.height),
-            flip=direction == self.RIGHT_TO_LEFT,
-        )
-        self.reset()
+        """velocity is in pixels/second: positive moves right, negative left."""
+        self.lava_type = lava_type
+        self.rect = rect
+        self.x = float(rect.x)
+        self.velocity = velocity
+        self.anim = LavaAnimation(frames)
 
     @property
-    def spawn_x(self) -> float:
-        """X position just off-screen on the side this lava enters from."""
-        if self.direction == self.LEFT_TO_RIGHT:
-            return float(-self.config.width)
-        return float(self.screen_width)
+    def direction(self) -> int:
+        """LEFT_TO_RIGHT or RIGHT_TO_LEFT, from the sign of the velocity."""
+        return LEFT_TO_RIGHT if self.velocity >= 0 else RIGHT_TO_LEFT
 
-    def is_off_screen(self) -> bool:
-        """Return True once the lava has fully left the screen on its exit side."""
-        if self.direction == self.LEFT_TO_RIGHT:
-            return self.x > self.screen_width
-        return self.x + self.config.width < 0
+    @property
+    def speed(self) -> float:
+        """Speed in pixels/second regardless of direction."""
+        return abs(self.velocity)
 
-    def reset(self):
-        """Reset lava position off-screen on its entry side and pause before spawn."""
-        self.x = self.spawn_x - self.direction * 100
+    def update(self, dt: float):
+        """Move along the lane and animate."""
+        self.x += self.velocity * dt
         self.rect.x = int(self.x)
-        self.active = False
-        self.spawn_timer = self.config.spawn_delay
+        self.anim.update(dt)
 
-    def update(self, dt: float, player):
-        """Move lava across the screen, freezing while the player is hurt/resetting."""
-        if player.hurt_state.is_hurt:
-            return
-
-        if not self.active:
-            self.spawn_timer -= dt
-            if self.spawn_timer <= 0:
-                self.active = True
-                self.x = self.spawn_x
-                self.rect.x = int(self.x)
-        else:
-            self.x += self.direction * self.config.speed * dt
-            self.rect.x = int(self.x)
-            self.anim.update(dt)
-            if self.is_off_screen():
-                self.reset()
+    def is_off_screen(self, screen_width: int) -> bool:
+        """Return True once fully past the exit edge for this direction."""
+        if self.direction == LEFT_TO_RIGHT:
+            return self.x > screen_width
+        return self.x + self.rect.width < 0
 
     def check_collision(self, player) -> bool:
-        """Check if the player hits the lava."""
-        if not self.active or player.hurt_state.is_hurt:
+        """Check if the player hits this lava."""
+        if player.hurt_state.is_hurt:
             return False
 
         radius = player.config.radius
@@ -127,6 +124,159 @@ class Lava:  # pylint: disable=too-many-instance-attributes
         return player_rect.colliderect(self.rect)
 
     def draw(self, screen):
-        """Draw the lava hazard if active."""
-        if self.active:
-            screen.blit(self.anim.get_current_frame(), self.rect)
+        """Draw the current animation frame."""
+        screen.blit(self.anim.get_current_frame(), self.rect)
+
+
+@dataclass(frozen=True)
+class LanePath:
+    """Where a lane runs: direction of travel and the edge its lava sits on.
+
+    anchor_y is the lane's fixed edge. When grows_up is True lava stands on it
+    (bottom = anchor_y, taller lava reaches higher); otherwise lava hangs from
+    it (top = anchor_y, taller lava reaches lower).
+    """
+
+    screen_width: int
+    anchor_y: int
+    direction: int
+    grows_up: bool
+
+    def spawn_rect(self, lava_type: LavaType) -> pygame.Rect:
+        """Rect for a new lava of this type, just off-screen on the entry side."""
+        rect = pygame.Rect(0, 0, lava_type.width, lava_type.height)
+        if self.grows_up:
+            rect.bottom = self.anchor_y
+        else:
+            rect.top = self.anchor_y
+        if self.direction == LEFT_TO_RIGHT:
+            rect.right = 0
+        else:
+            rect.left = self.screen_width
+        return rect
+
+
+class SpawnTimer:
+    """Counts down to the next spawn, with a random gap between spawns."""
+
+    def __init__(self, config: LavaConfig, rng: random.Random):
+        self.config = config
+        self.rng = rng
+        self.remaining = 0.0
+        self.restart()
+
+    def next_gap(self) -> float:
+        """Random wait before the following spawn."""
+        return self.rng.uniform(self.config.min_gap, self.config.max_gap)
+
+    def restart(self):
+        """Wait the start-up delay (plus a random stagger) before the first spawn."""
+        self.remaining = self.config.spawn_delay + self.next_gap()
+
+    def tick(self, dt: float) -> bool:
+        """Advance time; return True when a spawn is due and schedule the next."""
+        self.remaining -= dt
+        if self.remaining > 0:
+            return False
+        self.remaining += self.next_gap()
+        return True
+
+
+class LavaLane:
+    """Spawns and moves several lava characters entering from one side."""
+
+    def __init__(
+        self,
+        path: LanePath,
+        config: LavaConfig,
+        catalog: LavaCatalog,
+        rng: random.Random | None = None,
+    ):
+        self.path = path
+        self.config = config
+        self.catalog = catalog
+        self.timer = SpawnTimer(config, rng or random.Random())
+        self.lavas: list[Lava] = []
+
+    @property
+    def direction(self) -> int:
+        """Travel direction of every lava in this lane."""
+        return self.path.direction
+
+    def spawn(self) -> Lava:
+        """Add the next lava type from the catalog at this lane's entry edge."""
+        index = self.catalog.next_type()
+        lava_type = self.catalog.types[index]
+        lava = Lava(
+            lava_type,
+            self.catalog.frames_for(index, flip=self.direction == RIGHT_TO_LEFT),
+            self.path.spawn_rect(lava_type),
+            self.direction * self.config.speed,
+        )
+        self.lavas.append(lava)
+        return lava
+
+    def update(self, dt: float, player):
+        """Move lava, drop any that left the screen, and spawn when due.
+
+        Everything freezes while the player is hurt.
+        """
+        if player.hurt_state.is_hurt:
+            return
+
+        for lava in self.lavas:
+            lava.update(dt)
+        self.lavas = [
+            lava
+            for lava in self.lavas
+            if not lava.is_off_screen(self.path.screen_width)
+        ]
+
+        if self.timer.tick(dt) and len(self.lavas) < self.config.max_per_side:
+            self.spawn()
+
+    def check_collision(self, player) -> bool:
+        """Return True if any lava in this lane hits the player."""
+        return any(lava.check_collision(player) for lava in self.lavas)
+
+    def reset(self):
+        """Clear the lane and wait the start-up delay before spawning again."""
+        self.lavas.clear()
+        self.timer.restart()
+
+    def draw(self, screen):
+        """Draw every lava in the lane."""
+        for lava in self.lavas:
+            lava.draw(screen)
+
+
+def create_lanes(
+    screen_width: int,
+    ground_y: float,
+    config: dict,
+    rng: random.Random | None = None,
+) -> list[LavaLane]:
+    """Create a left-to-right lane and a right-to-left lane that never overlap.
+
+    Both lanes meet at ground_y: left-entering lava stands on it and grows
+    upward, right-entering lava hangs below it and grows downward. Their
+    y-ranges therefore never overlap whatever the lava heights.
+    """
+    lava_config = LavaConfig.from_dict(config)
+    catalog = LavaCatalog(lava_config.types)
+    rng = rng or random.Random()
+    anchor_y = int(ground_y)
+    return [
+        LavaLane(
+            LanePath(screen_width, anchor_y, LEFT_TO_RIGHT, grows_up=True),
+            lava_config,
+            catalog,
+            rng,
+        ),
+        LavaLane(
+            LanePath(screen_width, anchor_y, RIGHT_TO_LEFT, grows_up=False),
+            lava_config,
+            catalog,
+            rng,
+        ),
+    ]

@@ -12,7 +12,7 @@ import pytest
 from configs import load_config
 from data_structs import StateKeys
 from event_handler import handle_events
-from lava import Lava
+from lava import LavaLane, create_lanes
 from player import Player
 
 
@@ -52,11 +52,13 @@ def _make_player(config: dict, *, is_mobile: bool) -> Player:
     return Player(640.0, 500.0, config, is_mobile=is_mobile)
 
 
-def _post_and_handle(state: dict, player: Player, lava: Lava, *events) -> None:
+def _post_and_handle(
+    state: dict, player: Player, lanes: list[LavaLane], *events
+) -> None:
     pygame.event.clear()
     for event in events:
         pygame.event.post(event)
-    handle_events(state, player, [lava])
+    handle_events(state, player, lanes)
 
 
 def _state(phase: str) -> dict:
@@ -213,18 +215,18 @@ def test_desktop_player_can_still_crouch(config, monkeypatch):
 def test_tap_starts_game_on_mobile(config):
     """Tapping the start screen begins the game on mobile."""
     player = _make_player(config, is_mobile=True)
-    lava = Lava(1280, 500.0, config)
+    lanes = create_lanes(1280, 500.0, config)
     state = _state("START")
-    _post_and_handle(state, player, lava, _mouse_click())
+    _post_and_handle(state, player, lanes, _mouse_click())
     assert state["phase"] == "PLAYING"
 
 
 def test_first_touch_on_start_screen_enables_mobile_and_starts(config):
     """A finger touch on the start screen switches to mobile mode and starts."""
     player = _make_player(config, is_mobile=False)
-    lava = Lava(1280, 500.0, config)
+    lanes = create_lanes(1280, 500.0, config)
     state = _state("START")
-    _post_and_handle(state, player, lava, _finger_down())
+    _post_and_handle(state, player, lanes, _finger_down())
     assert player.is_mobile
     assert state["phase"] == "PLAYING"
 
@@ -232,12 +234,12 @@ def test_first_touch_on_start_screen_enables_mobile_and_starts(config):
 def test_starting_tap_does_not_also_jump(config):
     """The whole tap that starts the game (down, SDL's mouse copy, up) never jumps."""
     player = _make_player(config, is_mobile=True)
-    lava = Lava(1280, 500.0, config)
+    lanes = create_lanes(1280, 500.0, config)
     state = _state("START")
     _post_and_handle(
         state,
         player,
-        lava,
+        lanes,
         _finger_down(),
         _mouse_click(touch=True),
         _finger(pygame.FINGERUP),
@@ -249,24 +251,24 @@ def test_starting_tap_does_not_also_jump(config):
 def test_desktop_click_does_not_start_game(config):
     """On desktop the start screen still waits for SPACE."""
     player = _make_player(config, is_mobile=False)
-    lava = Lava(1280, 500.0, config)
+    lanes = create_lanes(1280, 500.0, config)
     state = _state("START")
-    _post_and_handle(state, player, lava, _mouse_click())
+    _post_and_handle(state, player, lanes, _mouse_click())
     assert state["phase"] == "START"
 
 
 def test_tap_restarts_after_game_over(config):
     """Tapping restarts after Game Over, but only once the fade has finished."""
     player = _make_player(config, is_mobile=True)
-    lava = Lava(1280, 500.0, config)
+    lanes = create_lanes(1280, 500.0, config)
     state = _state("GAME_OVER")
     player.hud.lives = 0
     player.hud.trigger_game_over()
 
-    _post_and_handle(state, player, lava, _mouse_click())
+    _post_and_handle(state, player, lanes, _mouse_click())
     assert state["phase"] == "GAME_OVER"
 
     player.hud.game_over_timer = 0.0
-    _post_and_handle(state, player, lava, _mouse_click())
+    _post_and_handle(state, player, lanes, _mouse_click())
     assert state["phase"] == "PLAYING"
     assert player.lives == player.hud.max_lives

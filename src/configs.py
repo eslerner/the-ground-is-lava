@@ -44,20 +44,64 @@ class PlayerConfig:
         )
 
 
+@dataclass(frozen=True)
+class LavaType:
+    """One kind of lava character: its name, size and colour tint.
+
+    tint is an RGB colour applied over the base lava art, or None to keep the
+    original orange look. Width follows height to keep the art's proportions.
+    """
+
+    name: str
+    height: int
+    tint: tuple[int, int, int] | None = None
+
+    ASPECT_RATIO = 0.9  # width / height of the source lava art
+
+    @property
+    def width(self) -> int:
+        """Width in pixels, scaled from height to keep the sprite's proportions."""
+        return round(self.height * self.ASPECT_RATIO)
+
+    @classmethod
+    def from_dict(cls, data: dict) -> "LavaType":
+        """Create a LavaType from one entry of the config's lava_types list."""
+        tint = data.get("tint")
+        return cls(
+            name=data["name"],
+            height=data["height"],
+            tint=tuple(tint) if tint is not None else None,
+        )
+
+
+DEFAULT_LAVA_TYPES = (LavaType("magma", 50),)
+
+
 @dataclass
 class LavaConfig:
-    """Static configuration values for the lava hazard."""
+    """Static configuration values for the lava hazards."""
 
-    width: int = 45
-    height: int = 50
     speed: float = 400.0
-    spawn_delay: float = 2.5
+    spawn_delay: float = 1.5
+    min_gap: float = 1.0
+    max_gap: float = 2.0
+    max_per_side: int = 3
+    types: tuple[LavaType, ...] = DEFAULT_LAVA_TYPES
 
     @classmethod
     def from_dict(cls, config: dict) -> "LavaConfig":
         """Create a LavaConfig from a raw config dictionary."""
+        raw_types = config.get("lava_types")
+        types = (
+            tuple(LavaType.from_dict(t) for t in raw_types)
+            if raw_types
+            else DEFAULT_LAVA_TYPES
+        )
         return cls(
-            width=config.get("lava_width", 45),
-            height=config.get("lava_height", 50),
             speed=config.get("lava_speed", 400.0),
+            spawn_delay=config.get("lava_spawn_delay", 1.5),
+            min_gap=config.get("lava_min_gap", 1.0),
+            max_gap=config.get("lava_max_gap", 2.0),
+            max_per_side=config.get("lava_max_per_side", 3),
+            types=types,
         )

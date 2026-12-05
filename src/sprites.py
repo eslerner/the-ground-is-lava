@@ -44,21 +44,51 @@ class PlayerSprites:
         )
 
 
+def tint_surface(
+    surface: pygame.Surface, tint: tuple[int, int, int] | None
+) -> pygame.Surface:
+    """Recolour a sprite: greyscale it, multiply by the tint, then brighten.
+
+    Shading, outlines and transparency survive, so every tint still reads as the
+    same character. A tint of None returns an untouched copy.
+    """
+    if tint is None:
+        return surface.copy()
+    tinted = pygame.transform.grayscale(surface)
+    tinted.fill(tint, special_flags=pygame.BLEND_RGB_MULT)
+    tinted.blit(tinted.copy(), (0, 0), special_flags=pygame.BLEND_RGB_ADD)
+    return tinted
+
+
 @dataclass
 class LavaSprites:
-    """Holds pre-scaled animation frames for the lava hazard."""
+    """Holds pre-scaled animation frames for one lava type."""
 
     frames: list[pygame.Surface]
 
-    @classmethod
-    def load(cls, target_size: tuple[int, int]) -> "LavaSprites":
-        """Load lava_1..lava_8 from assets/images, scaled with crisp pixel edges."""
+    @staticmethod
+    def load_raw() -> list[pygame.Surface]:
+        """Load the unscaled lava_1..lava_8 frames from assets/images."""
         img_dir = Path(__file__).resolve().parent / "assets" / "images"
-        frames = [
-            pygame.transform.scale(
-                pygame.image.load(img_dir / f"lava_{i}.png").convert_alpha(),
-                target_size,
-            )
+        return [
+            pygame.image.load(img_dir / f"lava_{i}.png").convert_alpha()
             for i in range(1, 9)
         ]
+
+    @classmethod
+    def build(
+        cls,
+        raw_frames: list[pygame.Surface],
+        target_size: tuple[int, int],
+        *,
+        tint: tuple[int, int, int] | None = None,
+        flip: bool = False,
+    ) -> "LavaSprites":
+        """Tint, scale (with crisp pixel edges) and optionally mirror raw frames."""
+        frames = []
+        for raw in raw_frames:
+            frame = pygame.transform.scale(tint_surface(raw, tint), target_size)
+            if flip:
+                frame = pygame.transform.flip(frame, True, False)
+            frames.append(frame)
         return cls(frames=frames)

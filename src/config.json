@@ -6,7 +6,97 @@
   "jump_power": 520.0,
   "player_speed": 300.0,
   "player_radius": 40,
-  "lava_width": 45,
-  "lava_height": 50,
-  "lava_speed": 400.0
+  "lava_speed": 400.0,
+  "lava_spawn_delay": 1.5,
+  "lava_min_gap": 1.0,
+  "lava_max_gap": 2.0,
+  "lava_max_per_side": 3,
+  "lava_types": [
+    {
+      "name": "magma",
+      "height": 50,
+      "tint": null
+    },
+    {
+      "name": "ember",
+      "height": 34,
+      "tint": [
+        255,
+        60,
+        40
+      ]
+    },
+    {
+      "name": "sulfur",
+      "height": 42,
+      "tint": [
+        255,
+        220,
+        60
+      ]
+    },
+    {
+      "name": "toxic",
+      "height": 58,
+      "tint": [
+        110,
+        255,
+        80
+      ]
+    },
+    {
+      "name": "frost",
+      "height": 30,
+      "tint": [
+        90,
+        230,
+        255
+      ]
+    },
+    {
+      "name": "cobalt",
+      "height": 46,
+      "tint": [
+        70,
+        120,
+        255
+      ]
+    },
+    {
+      "name": "plasma",
+      "height": 62,
+      "tint": [
+        190,
+        90,
+        255
+      ]
+    },
+    {
+      "name": "bubblegum",
+      "height": 38,
+      "tint": [
+        255,
+        120,
+        200
+      ]
+    },
+    {
+      "name": "ash",
+      "height": 54,
+      "tint": [
+        200,
+        200,
+        200
+      ]
+    },
+    {
+      "name": "obsidian",
+      "height": 26,
+      "tint": [
+        110,
+        100,
+        130
+      ]
+    }
+  ]
 }

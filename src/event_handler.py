@@ -6,7 +6,7 @@ from data_structs import StateKeys
 from device_utils import is_tap_event, is_touch_event
 
 
-def handle_events(state, player, lavas):
+def handle_events(state, player, lanes):
     """Route Pygame events based on the current game phase."""
     for event in pygame.event.get():
         if event.type == pygame.QUIT:
@@ -19,7 +19,7 @@ def handle_events(state, player, lavas):
                 return
 
             if event.key == pygame.K_SPACE:
-                _handle_start_press(state, player, lavas)
+                _handle_start_press(state, player, lanes)
                 continue
 
         if state["phase"] == "PLAYING":
@@ -30,15 +30,15 @@ def handle_events(state, player, lavas):
         if is_touch_event(event):
             player.enable_mobile_mode()
         if is_tap_event(event, is_mobile=player.is_mobile):
-            _handle_start_press(state, player, lavas)
+            _handle_start_press(state, player, lanes)
 
 
-def _handle_start_press(state, player, lavas):
+def _handle_start_press(state, player, lanes):
     """Start the game from the title prompt or restart after Game Over."""
     if state["phase"] == "START":
         state["phase"] = "PLAYING"
     elif state["phase"] == "GAME_OVER" and player.hud.game_over_timer <= 0:
         player.reset()
-        for lava in lavas:
-            lava.reset()
+        for lane in lanes:
+            lane.reset()
         state["phase"] = "PLAYING"

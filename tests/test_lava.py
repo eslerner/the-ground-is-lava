@@ -1,6 +1,7 @@
-"""Unit tests for Lava hazard collision mechanics."""
+"""Unit tests for the lava hazards: types, lanes, spawning and collisions."""
 
 import os
+import random
 
 import pygame
 import pytest
@@ -8,52 +9,28 @@ import pytest
 # Run Pygame in headless mode (no physical display required)
 os.environ["SDL_VIDEODRIVER"] = "dummy"
 
-from configs import load_config
+from configs import LavaConfig, LavaType, load_config
 from data_structs import StateKeys
 from event_handler import handle_events
-from lava import Lava
-from main import create_lavas, update
+from lava import (
+    LEFT_TO_RIGHT,
+    RIGHT_TO_LEFT,
+    LavaCatalog,
+    LavaLane,
+    create_lanes,
+)
+from main import update
 from player import Player
 
+FRAME = 1 / 60
 
-def test_lava_collision_reduces_lives():
-    """Verify that when active lava collides with a ground-level player, a life is lost."""
+
+@pytest.fixture(name="config")
+def fixture_config() -> dict:
+    """Initialize headless Pygame and load the game config."""
     pygame.init()
-    pygame.display.set_mode((1, 1))  # Required for .convert_alpha() in HeadsUpDisplay
-    config = load_config()
-
-    screen_width = config.get("screen_width", 1280)
-    ground_y = 360.0  # Center height of a 720p screen
-
-    player = Player(640.0, ground_y, config)
-    lava = Lava(screen_width, ground_y, config)
-
-    # Force lava to be active and positioned directly on top of the player
-    lava.active = True
-    lava.x = player.pos.x - (lava.config.width / 2)
-    lava.rect.topleft = (int(lava.x), int(ground_y - lava.config.height))
-
-    # Initial lives check
-    initial_lives = player.hud.lives
-    assert initial_lives > 0
-
-    # Check collision and trigger player hit logic
-    if lava.check_collision(player):
-        player.take_hit()
-        lava.reset()
-
-    assert (
-        player.hud.lives == initial_lives - 1
-    ), "Player should lose 1 life upon colliding with lava"
-    assert not lava.active, "Lava should deactivate and reset after a collision"
-
-
-def _setup() -> tuple[dict, int]:
-    """Initialize headless Pygame and return the config and screen width."""
-    pygame.init()
-    pygame.display.set_mode((1, 1))
-    config = load_config()
-    return config, config.get("screen_width", 1280)
+    pygame.display.set_mode((1, 1))  # Required for .convert_alpha()
+    return load_config()
 
 
 def _game_geometry(config: dict) -> tuple[float, float]:
@@ -61,6 +38,16 @@ def _game_geometry(config: dict) -> tuple[float, float]:
     center_height = config["screen_height"] / 2
     height_offset = center_height * 0.33
     return center_height + height_offset, center_height + height_offset * 1.3
+
+
+def _game_setup(config: dict, seed: int = 0) -> tuple[Player, list[LavaLane]]:
+    """Player and lanes positioned as in the real game, with a seeded RNG."""
+    player_y, lava_ground_y = _game_geometry(config)
+    player = Player(config["screen_width"] / 2, player_y, config)
+    lanes = create_lanes(
+        config["screen_width"], lava_ground_y, config, random.Random(seed)
+    )
+    return player, lanes
 
 
 def _player_hitbox(player: Player) -> pygame.Rect:
@@ -78,163 +65,312 @@ def _y_ranges_overlap(a: pygame.Rect, b: pygame.Rect) -> bool:
     return a.top < b.bottom and b.top < a.bottom
 
 
-def _spawn(lava: Lava, player: Player) -> None:
-    """Advance the lava past its spawn delay so it becomes active."""
-    lava.update(lava.config.spawn_delay, player)
-    assert lava.active
+def _frame_bytes(surface: pygame.Surface) -> bytes:
+    return pygame.image.tobytes(surface, "RGBA")
 
 
-def test_invalid_direction_raises():
-    """Only 1 (left-to-right) and -1 (right-to-left) are valid directions."""
-    config, screen_width = _setup()
+def _place_on_player(lane: LavaLane, player: Player):
+    """Spawn a lava in the lane and move it directly onto the player."""
+    lava = lane.spawn()
+    lava.x = player.pos.x - lava.rect.width / 2
+    lava.rect.x = int(lava.x)
+    return lava
+
+
+# --- Lava types --------------------------------------------------------------
+
+
+def test_config_defines_ten_distinct_lava_types(config):
+    """Ten lava types, each with its own name, height and colour."""
+    types = LavaConfig.from_dict(config).types
+
+    assert len(types) == 10
+    assert len({t.name for t in types}) == 10
+    assert len({t.height for t in types}) == 10, "Every type has its own height"
+    assert len({t.tint for t in types}) == 10, "Every type has its own colour"
+
+
+def test_lava_type_width_follows_height():
+    """Width scales with height so the art keeps its proportions."""
+    assert LavaType("a", 50).width == 45
+    assert LavaType("b", 30).width == 27
+
+
+def test_missing_lava_types_falls_back_to_default():
+    """A config without lava_types still yields one usable type."""
+    types = LavaConfig.from_dict({}).types
+    assert len(types) == 1
+    assert types[0].height > 0
+
+
+def test_catalog_requires_a_type(config):  # pylint: disable=unused-argument
+    """An empty catalog is a configuration error."""
     with pytest.raises(ValueError):
-        Lava(screen_width, 360.0, config, direction=0)
+        LavaCatalog(())
 
 
-def test_left_to_right_lava_spawns_left_and_moves_right():
-    """The original lava still enters from the left edge and travels right."""
-    config, screen_width = _setup()
-    player = Player(640.0, 360.0, config)
-    lava = Lava(screen_width, 360.0, config)
-
-    assert lava.direction == Lava.LEFT_TO_RIGHT
-    assert lava.x < 0, "Waiting lava should sit off-screen to the left"
-
-    _spawn(lava, player)
-    assert lava.x == -lava.config.width
-
-    start_x = lava.x
-    lava.update(0.1, player)
-    assert lava.x > start_x
+def test_catalog_cycles_through_every_type_in_order(config):
+    """Spawns walk through all ten types, then start over."""
+    catalog = LavaCatalog(LavaConfig.from_dict(config).types)
+    indices = [catalog.next_type() for _ in range(25)]
+    assert indices == [i % 10 for i in range(25)]
 
 
-def test_right_to_left_lava_spawns_right_and_moves_left():
-    """Right-to-left lava enters from the right edge and travels left."""
-    config, screen_width = _setup()
-    player = Player(640.0, 360.0, config)
-    lava = Lava(screen_width, 360.0, config, Lava.RIGHT_TO_LEFT)
+def test_every_type_looks_different(config):
+    """Each type's frames are sized to the type and differ from every other type."""
+    types = LavaConfig.from_dict(config).types
+    catalog = LavaCatalog(types)
 
-    assert lava.x > screen_width, "Waiting lava should sit off-screen to the right"
+    seen = set()
+    for index, lava_type in enumerate(types):
+        frame = catalog.frames_for(index, flip=False)[0]
+        assert frame.get_size() == (lava_type.width, lava_type.height)
+        # Compare at a common size so only the colours decide.
+        normalised = pygame.transform.scale(frame, (45, 50))
+        seen.add(_frame_bytes(normalised))
+    assert len(seen) == len(types)
 
-    _spawn(lava, player)
-    assert lava.x == screen_width
+
+def test_right_to_left_frames_are_mirrored(config):
+    """Lava entering from the right faces left."""
+    catalog = LavaCatalog(LavaConfig.from_dict(config).types)
+    for index in range(len(catalog.types)):
+        for facing_right, facing_left in zip(
+            catalog.frames_for(index, flip=False),
+            catalog.frames_for(index, flip=True),
+        ):
+            expected = pygame.transform.flip(facing_right, True, False)
+            assert _frame_bytes(facing_left) == _frame_bytes(expected)
+
+
+# --- Lanes and movement ------------------------------------------------------
+
+
+def test_create_lanes_has_one_lane_per_direction(config):
+    """One lane enters from the left, the other from the right."""
+    _, lanes = _game_setup(config)
+    assert [lane.direction for lane in lanes] == [LEFT_TO_RIGHT, RIGHT_TO_LEFT]
+    assert lanes[0].catalog is lanes[1].catalog, "Both lanes share one type cycle"
+
+
+def test_left_lane_spawns_off_left_edge_and_moves_right(config):
+    """Left lane lava starts just off-screen left and travels right."""
+    player, (left, _) = _game_setup(config)
+    lava = left.spawn()
+    assert lava.rect.right == 0
+
+    left.update(0.1, player)
+    assert lava.x == pytest.approx(-lava.rect.width + lava.speed * 0.1)
+
+
+def test_right_lane_spawns_off_right_edge_and_moves_left(config):
+    """Right lane lava starts just off-screen right and travels left."""
+    player, (_, right) = _game_setup(config)
+    screen_width = config["screen_width"]
+    lava = right.spawn()
     assert lava.rect.left == screen_width
 
-    lava.update(0.1, player)
-    assert lava.x == pytest.approx(screen_width - lava.config.speed * 0.1)
-    assert lava.rect.x == int(lava.x)
+    right.update(0.1, player)
+    assert lava.x == pytest.approx(screen_width - lava.speed * 0.1)
 
 
-def test_right_to_left_lava_resets_after_leaving_left_edge():
-    """Once fully past the left edge, right-to-left lava resets for another pass."""
-    config, screen_width = _setup()
-    player = Player(640.0, 360.0, config)
-    lava = Lava(screen_width, 360.0, config, Lava.RIGHT_TO_LEFT)
-    _spawn(lava, player)
-
-    # Still partially visible: right edge has not crossed x=0 yet.
-    lava.x = 1.0 - lava.config.width
-    lava.update(0.0, player)
-    assert lava.active
-
-    lava.x = -lava.config.width + 1.0
-    lava.update(1.0, player)
-    assert not lava.active
-    assert lava.x > screen_width
-    assert lava.spawn_timer == lava.config.spawn_delay
+def test_lava_is_removed_after_leaving_the_screen(config):
+    """Lava that has fully crossed the screen is dropped from its lane."""
+    player, lanes = _game_setup(config)
+    for lane in lanes:
+        lane.spawn()
+    crossing_time = (config["screen_width"] + 100) / lanes[0].config.speed
+    for lane in lanes:
+        lane.timer.remaining = 999  # no new spawns
+        lane.update(crossing_time, player)
+        assert not lane.lavas
 
 
-def test_right_to_left_lava_frames_are_mirrored():
-    """Right-to-left lava draws mirrored frames so it faces its travel direction."""
-    config, screen_width = _setup()
-    left = Lava(screen_width, 360.0, config, Lava.LEFT_TO_RIGHT)
-    right = Lava(screen_width, 360.0, config, Lava.RIGHT_TO_LEFT)
+def test_lanes_freeze_while_player_is_hurt(config):
+    """Nothing moves or spawns while the player is recovering from a hit."""
+    player, lanes = _game_setup(config)
+    lava = lanes[0].spawn()
+    start_x = lava.x
+    player.hurt_state.trigger()
 
-    for left_frame, right_frame in zip(
-        left.anim.sprites.frames, right.anim.sprites.frames
-    ):
-        expected = pygame.transform.flip(left_frame, True, False)
-        assert right_frame.get_size() == left_frame.get_size()
-        assert pygame.image.tobytes(right_frame, "RGBA") == pygame.image.tobytes(
-            expected, "RGBA"
-        )
+    lanes[0].update(10.0, player)
+    assert lava.x == start_x
+    assert len(lanes[0].lavas) == 1
 
 
-def test_create_lavas_has_one_lava_per_direction():
-    """The game spawns one lava from each side of the screen."""
-    config, screen_width = _setup()
-    _, lava_ground_y = _game_geometry(config)
-    lavas = create_lavas(screen_width, lava_ground_y, config)
-
-    assert [lava.direction for lava in lavas] == [
-        Lava.LEFT_TO_RIGHT,
-        Lava.RIGHT_TO_LEFT,
-    ]
-    assert lavas[0].rect.bottom == int(lava_ground_y)
+# --- Heights and lane geometry -------------------------------------------------
 
 
-def test_lava_lanes_do_not_overlap_but_both_reach_player():
-    """Lanes never share y-space, yet each overlaps a grounded player's hitbox."""
-    config, screen_width = _setup()
-    player_y, lava_ground_y = _game_geometry(config)
-    player = Player(640.0, player_y, config)
-    left_lava, right_lava = create_lavas(screen_width, lava_ground_y, config)
-
-    assert not _y_ranges_overlap(left_lava.rect, right_lava.rect)
-
+def test_every_type_stays_in_its_lane_and_reaches_the_player(config):
+    """For every type: lanes never share y-space and each overlaps a grounded player."""
+    player, (left, right) = _game_setup(config)
     hitbox = _player_hitbox(player)
-    assert _y_ranges_overlap(left_lava.rect, hitbox)
-    assert _y_ranges_overlap(right_lava.rect, hitbox)
+
+    left_rects = [left.spawn().rect for _ in left.catalog.types]
+    right_rects = [right.spawn().rect for _ in right.catalog.types]
+
+    for rect in left_rects:
+        assert rect.bottom == left.path.anchor_y, "Left lava stands on the lane line"
+        assert _y_ranges_overlap(rect, hitbox)
+    for rect in right_rects:
+        assert rect.top == right.path.anchor_y, "Right lava hangs below the line"
+        assert _y_ranges_overlap(rect, hitbox)
+    for a in left_rects:
+        for b in right_rects:
+            assert not _y_ranges_overlap(a, b)
 
 
-def test_right_to_left_lava_hits_grounded_player_but_not_jumping_player():
-    """A grounded player is hit by the new lane; a jumping player clears it."""
-    config, screen_width = _setup()
-    player_y, lava_ground_y = _game_geometry(config)
-    player = Player(640.0, player_y, config)
-    _, right_lava = create_lavas(screen_width, lava_ground_y, config)
-
-    right_lava.active = True
-    right_lava.x = player.pos.x - right_lava.config.width / 2
-    right_lava.rect.x = int(right_lava.x)
-    assert right_lava.check_collision(player)
-
-    player.jump.trigger()
-    player.jump.update(0.1)
-    assert player.jump.z > 0
-    assert not right_lava.check_collision(player)
+def test_taller_left_lava_reaches_higher(config):
+    """Different heights matter: a taller type needs a higher jump to clear."""
+    _, (left, _) = _game_setup(config)
+    rects = {}
+    for _ in left.catalog.types:
+        lava = left.spawn()
+        rects[lava.lava_type.height] = lava.rect
+    heights = sorted(rects)
+    tops = [rects[h].top for h in heights]
+    assert tops == sorted(tops, reverse=True)
 
 
-def test_main_update_right_lava_hit_costs_life_and_resets_only_that_lava():
-    """In the game loop, the right-to-left lava damages the player like the original."""
-    config, screen_width = _setup()
-    player_y, lava_ground_y = _game_geometry(config)
-    player = Player(640.0, player_y, config)
-    left_lava, right_lava = create_lavas(screen_width, lava_ground_y, config)
+def _can_jump_over(config: dict, lane_index: int, type_index: int) -> bool:
+    """Simulate frame by frame: is there a jump timing that clears this lava?"""
+    player, lanes = _game_setup(config)
+    lane = lanes[lane_index]
+    for jump_frame in range(120):
+        player.jump.reset()
+        lane.lavas.clear()
+        lane.catalog.next_index = type_index
+        lava = lane.spawn()
+        # Start the lava one second's travel away from the player.
+        lava.x = player.pos.x - lava.direction * lava.speed - lava.rect.width / 2
+        lava.rect.x = int(lava.x)
 
-    left_lava.active = True
-    left_lava.x = 0.0
-    left_lava.rect.x = 0
-    right_lava.active = True
-    right_lava.x = player.pos.x - right_lava.config.width / 2
-    right_lava.rect.x = int(right_lava.x)
+        for frame in range(180):
+            if frame == jump_frame:
+                player.jump.trigger()
+            player.jump.update(FRAME)
+            lava.update(FRAME)
+            if lava.check_collision(player):
+                break
+        else:
+            return True
+    return False
+
+
+@pytest.mark.parametrize("lane_index", [0, 1])
+def test_every_type_can_be_jumped(config, lane_index):
+    """No lava type is so tall that a well-timed jump can't clear it."""
+    for type_index in range(len(LavaConfig.from_dict(config).types)):
+        assert _can_jump_over(
+            config, lane_index, type_index
+        ), f"Lava type {type_index} in lane {lane_index} cannot be jumped"
+
+
+def test_jump_check_catches_lava_that_is_too_tall(config):
+    """Sanity check for the test above: a giant left-lane lava can't be cleared."""
+    config = {**config, "lava_types": [{"name": "giant", "height": 100}]}
+    assert not _can_jump_over(config, 0, 0)
+
+
+# --- Multiple lava at once ---------------------------------------------------
+
+
+def _simulate(config: dict, seconds: float, seed: int = 0):
+    """Run both lanes with a player who never gets hit; yield each frame's lanes."""
+    player, lanes = _game_setup(config, seed)
+    player.pos.y = -10_000  # out of reach, so collisions never interrupt
+    for _ in range(int(seconds / FRAME)):
+        for lane in lanes:
+            lane.update(FRAME, player)
+        yield lanes
+
+
+@pytest.mark.parametrize("seed", [0, 1, 2])
+def test_two_or_three_lava_cross_from_each_side_at_once(config, seed):
+    """Each side regularly has 2-3 lava on screen together, never more than 3."""
+    max_per_side = LavaConfig.from_dict(config).max_per_side
+    peaks = [0, 0]
+    for lanes in _simulate(config, 30.0, seed):
+        for i, lane in enumerate(lanes):
+            assert len(lane.lavas) <= max_per_side
+            peaks[i] = max(peaks[i], len(lane.lavas))
+    assert all(peak >= 2 for peak in peaks), peaks
+    assert max(peaks) == max_per_side
+
+
+def test_all_lava_on_screen_look_different(config):
+    """Because types cycle, no two lava on screen at once are the same type."""
+    for lanes in _simulate(config, 30.0):
+        names = [lava.lava_type.name for lane in lanes for lava in lane.lavas]
+        assert len(names) == len(set(names)), names
+
+
+def test_all_ten_types_appear_during_play(config):
+    """Over a short session every lava type shows up."""
+    seen = set()
+    for lanes in _simulate(config, 20.0):
+        seen.update(lava.lava_type.name for lane in lanes for lava in lane.lavas)
+    assert len(seen) == 10
+
+
+def test_spawn_gaps_stay_within_configured_range(config):
+    """Random gaps between spawns respect lava_min_gap and lava_max_gap."""
+    _, (lane, _) = _game_setup(config)
+    for _ in range(200):
+        gap = lane.timer.next_gap()
+        assert lane.config.min_gap <= gap <= lane.config.max_gap
+
+
+# --- Collisions and resets ---------------------------------------------------
+
+
+def test_lava_collision_reduces_lives(config):
+    """When lava collides with a ground-level player, a life is lost."""
+    player, lanes = _game_setup(config)
+    _place_on_player(lanes[0], player)
+
+    initial_lives = player.hud.lives
+    assert initial_lives > 0
+
+    state = {StateKeys.RUNNING: True, StateKeys.DT: 0.0, "phase": "PLAYING"}
+    update(state, player, lanes, float(config["screen_width"]))
+
+    assert (
+        player.hud.lives == initial_lives - 1
+    ), "Player should lose 1 life upon colliding with lava"
+
+
+@pytest.mark.parametrize("lane_index", [0, 1])
+def test_hit_from_either_lane_clears_all_lanes(config, lane_index):
+    """A hit from either side costs a life and clears every lane for the respawn."""
+    player, lanes = _game_setup(config)
+    for lane in lanes:
+        lane.spawn()
+    _place_on_player(lanes[lane_index], player)
 
     state = {StateKeys.RUNNING: True, StateKeys.DT: 0.0, "phase": "PLAYING"}
     initial_lives = player.lives
-    update(state, player, [left_lava, right_lava], float(screen_width))
+    update(state, player, lanes, float(config["screen_width"]))
 
     assert player.lives == initial_lives - 1
-    assert not right_lava.active, "The lava that hit the player resets"
-    assert left_lava.active, "The other lava keeps moving"
+    assert all(not lane.lavas for lane in lanes)
 
 
-def test_restart_resets_every_lava():
-    """Restarting after Game Over sends every lava back to its entry side."""
-    config, screen_width = _setup()
-    player = Player(640.0, 360.0, config)
-    lavas = create_lavas(screen_width, 400.0, config)
-    for lava in lavas:
-        _spawn(lava, player)
+def test_jumping_player_is_not_hit(config):
+    """A player high in the air clears lava from both lanes."""
+    player, lanes = _game_setup(config)
+    for lane in lanes:
+        _place_on_player(lane, player)
+    player.jump.z = 200.0
+    assert not any(lane.check_collision(player) for lane in lanes)
+
+
+def test_restart_clears_every_lane(config):
+    """Restarting after Game Over clears all lava and restarts the spawn delay."""
+    player, lanes = _game_setup(config)
+    for lane in lanes:
+        lane.spawn()
+        lane.spawn()
 
     player.hud.lives = 0
     player.hud.trigger_game_over()
@@ -243,9 +379,9 @@ def test_restart_resets_every_lava():
 
     pygame.event.clear()
     pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_SPACE))
-    handle_events(state, player, lavas)
+    handle_events(state, player, lanes)
 
     assert state["phase"] == "PLAYING"
-    assert all(not lava.active for lava in lavas)
-    assert lavas[0].x < 0
-    assert lavas[1].x > screen_width
+    for lane in lanes:
+        assert not lane.lavas
+        assert lane.timer.remaining >= lane.config.spawn_delay + lane.config.min_gap
