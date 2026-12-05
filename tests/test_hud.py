@@ -36,9 +36,9 @@ def test_hud_initialization_and_assets():
     assert hud.max_lives == 3
     assert hud.lives == 3
     assert hud.game_over_timer == 0.0
-    assert hud.heart_img.get_size() == (28, 28)
-    assert hud.empty_heart_img.get_size() == (28, 28)
-    assert hud.empty_heart_img.get_alpha() == 80
+    assert hud.assets.heart_img.get_size() == (28, 28)
+    assert hud.assets.empty_heart_img.get_size() == (28, 28)
+    assert hud.assets.empty_heart_img.get_alpha() == 80
 
 
 def test_hud_lose_life_and_floor():

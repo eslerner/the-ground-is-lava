@@ -8,6 +8,7 @@ import pygame
 
 from configs import load_config
 from data_structs import Colors, StateKeys
+from device_utils import is_phone_device
 from event_handler import handle_events
 from lava import Lava
 from player import Player
@@ -34,7 +35,12 @@ def init():
     center_width, center_height = screen_width / 2, screen_height / 2
     height_offset = center_height * 0.33
 
-    player = Player(center_width, center_height + height_offset, config)
+    player = Player(
+        center_width,
+        center_height + height_offset,
+        config,
+        is_mobile=is_phone_device(),
+    )
     lava = Lava(screen_width, center_height + height_offset * 1.3, config)
 
     state = {

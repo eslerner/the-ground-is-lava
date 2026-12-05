@@ -3,8 +3,10 @@
 import pygame
 
 from configs import PlayerConfig
+from device_utils import is_touch_event
 from hud import HeadsUpDisplay
 from states import AnimationState, HurtState, JumpState
+from touch_controls import TouchControls
 
 
 class Player:
@@ -14,7 +16,7 @@ class Player:
         """Initialize player position, configuration, sub-states, and HUD."""
         self.config = PlayerConfig.from_dict(config, x, y)
         self.pos = self.config.spawn_pos.copy()
-        self.is_mobile = is_mobile
+        self.touch = TouchControls(enabled=is_mobile)
 
         # Sub-states & UI
         sprite_size = (self.config.radius * 2, self.config.radius * 2)
@@ -24,13 +26,18 @@ class Player:
         self.hud = HeadsUpDisplay(is_mobile=is_mobile)
 
     @property
+    def is_mobile(self) -> bool:
+        """Return True when playing with touch controls (phone/tablet)."""
+        return self.touch.enabled
+
+    @property
     def lives(self) -> int:
         """Return current player lives from the HUD."""
         return self.hud.lives
 
     def enable_mobile_mode(self) -> None:
-        """Switch player and HUD into phone/touch mode without crouching."""
-        self.is_mobile = True
+        """Switch player and HUD into phone/touch mode (tap to jump, no crouch)."""
+        self.touch.enabled = True
         self.hud.is_mobile = True
 
     def take_hit(self):
@@ -46,16 +53,17 @@ class Player:
         self.jump.reset()
 
     def handle_event(self, event):
-        """Handle individual Pygame events (like jump and touch triggers)."""
+        """Handle jump keys and touch input (drag to move, tap to jump)."""
+        if is_touch_event(event):
+            self.enable_mobile_mode()
+
+        # Always track fingers, even while hurt, so a lifted finger is never
+        # left "held" and steering the player after they recover.
+        tapped = self.touch.handle_event(event)
         if self.hurt_state.is_hurt:
             return
 
-        if event.type == pygame.FINGERDOWN:
-            self.enable_mobile_mode()
-            self.jump.trigger()
-        elif event.type == pygame.KEYDOWN and event.key == pygame.K_w:
-            self.jump.trigger()
-        elif self.is_mobile and event.type == pygame.MOUSEBUTTONDOWN:
+        if tapped or (event.type == pygame.KEYDOWN and event.key == pygame.K_w):
             self.jump.trigger()
 
     def update(self, dt: float):
@@ -75,6 +83,7 @@ class Player:
                 move_dir -= 1
             if keys[pygame.K_d]:  # Right
                 move_dir += 1
+            move_dir = max(-1, min(1, move_dir + self.touch.move_dir))
 
         self.pos.x += move_dir * self.config.speed * dt
         self.anim.update(dt, move_dir, is_crouching)
@@ -104,4 +113,5 @@ class Player:
         self.pos.update(self.config.spawn_pos)
         self.jump.reset()
         self.hurt_state = HurtState()
+        self.touch.reset()
         self.hud.reset()
