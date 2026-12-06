@@ -10,10 +10,10 @@ from dataclasses import dataclass, replace
 
 import pygame
 
-from configs import FlyingLavaConfig, PlayerConfig
-from data_structs import Difficulty, Direction, FlyerPhase
-from lava import LanePath, Lava, LavaLane, create_lanes
-from sprites import LavaSprites
+from config.configs import FlyingLavaConfig, PlayerConfig
+from config.data_structs import Difficulty, Direction, FlyerPhase
+from entities.lava import LanePath, Lava, LavaLane, create_lanes
+from entities.sprites import LavaSprites
 
 
 @dataclass

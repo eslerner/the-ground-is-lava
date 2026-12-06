@@ -11,14 +11,14 @@ import pytest
 # Run Pygame in headless mode (no physical display required)
 os.environ["SDL_VIDEODRIVER"] = "dummy"
 
-from background import Background
-from configs import FlyingLavaConfig, PlayerConfig
-from data_structs import Difficulty, Direction, FlyerPhase, StateKeys
-from difficulty_menu import DifficultyMenu
-from flying_lava import FlyerLane, create_hazards, flight_altitude
-from lava import Lava, LavaLane
+from config.configs import FlyingLavaConfig, PlayerConfig
+from config.data_structs import Difficulty, Direction, FlyerPhase, StateKeys
+from entities.flying_lava import FlyerLane, create_hazards, flight_altitude
+from entities.lava import Lava, LavaLane
+from entities.player import Player
 from main import Scene, draw, new_game_state, update
-from player import Player
+from ui.background import Background
+from ui.difficulty_menu import DifficultyMenu
 
 
 def _held_keys(*held: int) -> defaultdict:

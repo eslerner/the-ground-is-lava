@@ -1,7 +1,7 @@
 """Guard the project's architecture: no global or class-level shared values.
 
-Settings live in config dataclasses (configs.py) passed into the classes that
-use them; named constants live in enums (data_structs.py). This test fails if
+Settings live in config dataclasses (config/configs.py) passed into the classes that
+use them; named constants live in enums (config/data_structs.py). This test fails if
 a module-level variable or a class-level constant creeps back in.
 """
 
@@ -13,7 +13,7 @@ import pytest
 
 def _source_files() -> list[Path]:
     src = Path(__file__).resolve().parent.parent / "src"
-    return sorted(src.glob("*.py"))
+    return sorted(path for path in src.rglob("*.py") if "build" not in path.parts)
 
 
 def _is_enum(cls: ast.ClassDef) -> bool:
@@ -48,9 +48,11 @@ def test_source_files_are_found():
     assert {"main.py", "difficulty_menu.py", "hud.py", "lava.py"} <= names
 
 
-@pytest.mark.parametrize("path", _source_files(), ids=lambda path: path.name)
+@pytest.mark.parametrize(
+    "path", _source_files(), ids=lambda path: f"{path.parent.name}/{path.name}"
+)
 def test_no_global_or_class_level_variables(path):
-    """Use a config dataclass (configs.py) or an enum (data_structs.py) instead."""
+    """Use a config dataclass (config/configs.py) or an enum (config/data_structs.py)."""
     found = _globals_in(path)
     assert not found, "; ".join(found)
 

@@ -2,8 +2,8 @@
 
 import pygame
 
-from configs import MenuConfig
-from data_structs import Colors, Difficulty
+from config.configs import MenuConfig
+from config.data_structs import Colors, Difficulty
 
 
 class DifficultyMenu:

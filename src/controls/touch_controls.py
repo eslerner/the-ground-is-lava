@@ -8,7 +8,7 @@ from dataclasses import dataclass
 
 import pygame
 
-from data_structs import PointerPhase
+from config.data_structs import PointerPhase
 
 
 @dataclass

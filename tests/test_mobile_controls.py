@@ -8,11 +8,11 @@ os.environ["SDL_VIDEODRIVER"] = "dummy"
 
 import pygame
 
-from data_structs import Difficulty, StateKeys
-from difficulty_menu import DifficultyMenu
-from event_handler import handle_events
-from lava import LavaLane, create_lanes
-from player import Player
+from config.data_structs import Difficulty, StateKeys
+from controls.event_handler import handle_events
+from entities.lava import LavaLane, create_lanes
+from entities.player import Player
+from ui.difficulty_menu import DifficultyMenu
 
 
 def _held_keys(*held: int) -> defaultdict:

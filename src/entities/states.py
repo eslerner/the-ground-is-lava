@@ -2,7 +2,7 @@
 
 import pygame
 
-from sprites import PlayerSprites
+from entities.sprites import PlayerSprites
 
 
 class HurtState:

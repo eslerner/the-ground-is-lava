@@ -2,11 +2,11 @@
 
 import pygame
 
-from configs import PlayerConfig
-from device_utils import is_touch_event
-from hud import HeadsUpDisplay
-from states import AnimationState, HurtState, JumpState
-from touch_controls import TouchControls
+from config.configs import PlayerConfig
+from controls.device_utils import is_touch_event
+from controls.touch_controls import TouchControls
+from entities.states import AnimationState, HurtState, JumpState
+from ui.hud import HeadsUpDisplay
 
 
 class Player:

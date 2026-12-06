@@ -19,8 +19,8 @@ class PlayerSprites:
     @classmethod
     def load(cls, target_size: tuple[int, int], crouch_height: int) -> "PlayerSprites":
         """Load walk cycle and crouch images from assets/images and pre-flip them."""
-        current_dir = Path(__file__).resolve().parent
-        img_dir = current_dir / "assets" / "images"
+        src_dir = Path(__file__).resolve().parent.parent
+        img_dir = src_dir / "assets" / "images"
 
         walk_right: list[pygame.Surface] = []
         walk_left: list[pygame.Surface] = []
@@ -70,7 +70,7 @@ class LavaSprites:
     @staticmethod
     def load_raw() -> list[pygame.Surface]:
         """Load the unscaled lava_1..lava_8 frames from assets/images."""
-        img_dir = Path(__file__).resolve().parent / "assets" / "images"
+        img_dir = Path(__file__).resolve().parent.parent / "assets" / "images"
         return [
             pygame.image.load(img_dir / f"lava_{i}.png").convert_alpha()
             for i in range(1, 9)

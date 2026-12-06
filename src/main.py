@@ -7,14 +7,14 @@ from dataclasses import dataclass
 
 import pygame
 
-from background import Background
-from configs import MenuConfig, load_config
-from data_structs import Difficulty, StateKeys
-from device_utils import is_phone_device
-from difficulty_menu import DifficultyMenu
-from event_handler import handle_events, is_menu_open
-from flying_lava import create_hazards
-from player import Player
+from config.configs import MenuConfig, load_config
+from config.data_structs import Difficulty, StateKeys
+from controls.device_utils import is_phone_device
+from controls.event_handler import handle_events, is_menu_open
+from entities.flying_lava import create_hazards
+from entities.player import Player
+from ui.background import Background
+from ui.difficulty_menu import DifficultyMenu
 
 
 def clamp_to_bounds(player: Player, arena_width: float):

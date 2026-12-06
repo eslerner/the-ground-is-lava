@@ -8,8 +8,8 @@ os.environ["SDL_VIDEODRIVER"] = "dummy"
 import pygame
 import pytest
 
-from data_structs import PointerPhase
-from touch_controls import TouchControls
+from config.data_structs import PointerPhase
+from controls.touch_controls import TouchControls
 
 
 def _finger(event_type: int, x: float, finger_id: int = 0) -> pygame.event.Event:

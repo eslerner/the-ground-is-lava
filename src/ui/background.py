@@ -9,7 +9,7 @@ import random
 
 import pygame
 
-from configs import BackgroundConfig
+from config.configs import BackgroundConfig
 
 
 class Background:

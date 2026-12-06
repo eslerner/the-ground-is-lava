@@ -7,7 +7,7 @@ from pathlib import Path
 import pygame
 from pygame import Vector2
 
-from data_structs import Difficulty
+from config.data_structs import Difficulty
 
 
 def load_config(filepath=None) -> dict:

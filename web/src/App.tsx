@@ -1,12 +1,12 @@
 import { useEffect, useState, useRef, type FormEvent } from 'react';
-import './Game.css';
+import './styles/Game.css';
 import {
   enterFullscreen,
   fullscreenOnTap,
   isPhone,
   leaveFullscreen,
   type OrientationLock,
-} from './fullscreen.ts';
+} from './browser/fullscreen.ts';
 import {
   difficulties,
   isNewHighScore,
@@ -18,8 +18,8 @@ import {
   type GameResult,
   type HighScoreHolders,
   type HighScores,
-} from './highScores.ts';
-import { NameChecker, nameLength } from './playerNames.ts';
+} from './scores/highScores.ts';
+import { NameChecker, nameLength } from './scores/playerNames.ts';
 
 export default function App() {
   const [highScores, setHighScores] = useState<HighScores>(() =>

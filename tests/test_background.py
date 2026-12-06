@@ -5,13 +5,13 @@ from dataclasses import replace
 import pygame
 import pytest
 
-from background import Background, PixelArtPainter
-from configs import BackgroundConfig, FlyingLavaConfig, LavaConfig
-from difficulty_menu import DifficultyMenu
-from flying_lava import create_hazards
-from lava import LavaCatalog
+from config.configs import BackgroundConfig, FlyingLavaConfig, LavaConfig
+from entities.flying_lava import create_hazards
+from entities.lava import LavaCatalog
+from entities.player import Player
 from main import Scene, draw, new_game_state
-from player import Player
+from ui.background import Background, PixelArtPainter
+from ui.difficulty_menu import DifficultyMenu
 
 SIZE = (1280, 720)
 HORIZON = 360

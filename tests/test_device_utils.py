@@ -8,7 +8,7 @@ from types import SimpleNamespace
 os.environ["SDL_VIDEODRIVER"] = "dummy"
 
 
-from device_utils import is_mobile_user_agent, is_phone_device
+from controls.device_utils import is_mobile_user_agent, is_phone_device
 
 
 class UserAgent(StrEnum):

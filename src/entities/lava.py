@@ -5,9 +5,9 @@ from dataclasses import dataclass
 
 import pygame
 
-from configs import LavaConfig, LavaType
-from data_structs import Difficulty, Direction
-from sprites import LavaSprites
+from config.configs import LavaConfig, LavaType
+from config.data_structs import Difficulty, Direction
+from entities.sprites import LavaSprites
 
 
 class LavaAnimation:

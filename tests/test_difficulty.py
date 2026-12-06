@@ -11,14 +11,14 @@ import pytest
 os.environ["SDL_VIDEODRIVER"] = "dummy"
 
 import main
-from background import Background
-from configs import LavaConfig, MenuConfig, MenuKeys, MenuLayout
-from data_structs import Difficulty, StateKeys
-from difficulty_menu import DifficultyMenu
-from event_handler import handle_events, is_menu_open
-from lava import create_lanes
+from config.configs import LavaConfig, MenuConfig, MenuKeys, MenuLayout
+from config.data_structs import Difficulty, StateKeys
+from controls.event_handler import handle_events, is_menu_open
+from entities.lava import create_lanes
+from entities.player import Player
 from main import Scene, draw, game_over_message, new_game_state
-from player import Player
+from ui.background import Background
+from ui.difficulty_menu import DifficultyMenu
 
 
 def _presets(config: dict) -> list[LavaConfig]:

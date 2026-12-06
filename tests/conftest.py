@@ -8,7 +8,7 @@ os.environ["SDL_VIDEODRIVER"] = "dummy"
 import pygame
 import pytest
 
-from configs import load_config
+from config.configs import load_config
 
 
 @pytest.fixture(name="config")

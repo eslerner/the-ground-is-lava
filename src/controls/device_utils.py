@@ -5,7 +5,7 @@ from typing import Any, cast
 
 import pygame
 
-from data_structs import MobileUserAgentToken
+from config.data_structs import MobileUserAgentToken
 
 
 def _is_emscripten() -> bool:

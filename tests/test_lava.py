@@ -9,13 +9,13 @@ import pytest
 # Run Pygame in headless mode (no physical display required)
 os.environ["SDL_VIDEODRIVER"] = "dummy"
 
-from configs import LavaConfig, LavaType
-from data_structs import Difficulty, Direction, StateKeys
-from difficulty_menu import DifficultyMenu
-from event_handler import handle_events
-from lava import LavaCatalog, LavaLane, create_lanes
+from config.configs import LavaConfig, LavaType
+from config.data_structs import Difficulty, Direction, StateKeys
+from controls.event_handler import handle_events
+from entities.lava import LavaCatalog, LavaLane, create_lanes
+from entities.player import Player
 from main import update
-from player import Player
+from ui.difficulty_menu import DifficultyMenu
 
 
 def _game_geometry(config: dict) -> tuple[float, float]:

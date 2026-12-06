@@ -5,8 +5,8 @@ from pathlib import Path
 
 import pygame
 
-from configs import HudConfig, TouchHintsConfig
-from data_structs import Colors
+from config.configs import HudConfig, TouchHintsConfig
+from config.data_structs import Colors
 
 
 @dataclass
@@ -119,7 +119,7 @@ class HeadsUpDisplay:
         self.is_mobile = is_mobile
         self.score_tracker = ScoreTracker()
 
-        assets_dir = Path(__file__).resolve().parent / "assets"
+        assets_dir = Path(__file__).resolve().parent.parent / "assets"
         self.assets = HudAssets(assets_dir)
         self.touch_hints = TouchHints(self.assets.hint_font, self.config.touch_hints)
 

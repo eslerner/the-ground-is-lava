@@ -2,8 +2,8 @@
 
 import pygame
 
-from data_structs import Difficulty, StateKeys
-from device_utils import is_touch_event
+from config.data_structs import Difficulty, StateKeys
+from controls.device_utils import is_touch_event
 
 
 def is_menu_open(state, player) -> bool:
