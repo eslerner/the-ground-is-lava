@@ -2,6 +2,7 @@
 
 import pygame
 
+from entities.frame_timer import AnimationFrameTimer
 from entities.sprites import PlayerSpriteFrames
 
 
@@ -10,7 +11,7 @@ class HurtFlashState:
 
     def __init__(self, duration: float = 1.2, flash_interval: float = 0.15):
         self.is_hurt = False
-        self.timer = 0.0
+        self.seconds_left = 0.0
         self.duration = duration
         self.flash_interval = flash_interval
         self.flash_elapsed = 0.0
@@ -19,7 +20,7 @@ class HurtFlashState:
     def start_hurt_flash(self):
         """Activate the hurt state and reset flash cycles."""
         self.is_hurt = True
-        self.timer = self.duration
+        self.seconds_left = self.duration
         self.flash_visible = True
         self.flash_elapsed = 0.0
 
@@ -28,13 +29,13 @@ class HurtFlashState:
         if not self.is_hurt:
             return
 
-        self.timer -= dt
+        self.seconds_left -= dt
         self.flash_elapsed += dt
         if self.flash_elapsed >= self.flash_interval:
             self.flash_visible = not self.flash_visible
             self.flash_elapsed = 0.0
 
-        if self.timer <= 0:
+        if self.seconds_left <= 0:
             self.is_hurt = False
             self.flash_visible = True
 
@@ -85,8 +86,7 @@ class PlayerAnimationState:
     ):
         self.sprites = PlayerSpriteFrames.load_scaled_frames(target_size, crouch_height)
         self.frame_index = 0
-        self.timer = 0.0
-        self.frame_duration = frame_duration
+        self.frame_timer = AnimationFrameTimer(frame_duration)
         self.facing_right = True
         self.is_crouching = False
 
@@ -99,18 +99,16 @@ class PlayerAnimationState:
 
         if move_dir == 0:
             self.frame_index = 0
-            self.timer = 0.0
+            self.frame_timer.restart()
             return
 
         cycle = self.sprites.moving_frame_indices(is_crouching)
         if self.frame_index not in cycle:
             # Just started moving, or switched between walking and crouching.
             self.frame_index = cycle.start
-            self.timer = 0.0
+            self.frame_timer.restart()
 
-        self.timer += dt
-        if self.timer >= self.frame_duration:
-            self.timer -= self.frame_duration
+        if self.frame_timer.is_next_frame_due(dt):
             step = self.frame_index - cycle.start + 1
             self.frame_index = cycle.start + step % len(cycle)
 

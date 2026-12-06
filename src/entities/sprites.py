@@ -6,6 +6,8 @@ from pathlib import Path
 
 import pygame
 
+from config.data_structs import LavaArt
+
 
 @dataclass
 class PlayerSpriteFrames:
@@ -25,8 +27,7 @@ class PlayerSpriteFrames:
         cls, target_size: tuple[int, int], crouch_height: int
     ) -> "PlayerSpriteFrames":
         """Load walk cycle and crouch images from assets/images and pre-flip them."""
-        src_dir = Path(__file__).resolve().parent.parent
-        img_dir = src_dir / "assets" / "images"
+        img_dir = asset_images_directory()
 
         walk_right: list[pygame.Surface] = []
         walk_left: list[pygame.Surface] = []
@@ -88,6 +89,26 @@ class PlayerSpriteFrames:
         return range(len(self.walk_right))
 
 
+def asset_images_directory() -> Path:
+    """The folder holding every image the game loads (src/assets/images)."""
+    return Path(__file__).resolve().parent.parent / "assets" / "images"
+
+
+def crop_frames_to_shared_bounds(
+    frames: list[pygame.Surface],
+) -> list[pygame.Surface]:
+    """Trim the empty border every frame shares, keeping the frames aligned.
+
+    The crop is the union of every frame's visible area, so a character that
+    bobs or hops still fits in every frame, but no frame carries headroom
+    nobody uses. That makes the character fill its size (and its hitbox).
+    """
+    bounds = frames[0].get_bounding_rect()
+    for frame in frames[1:]:
+        bounds = bounds.union(frame.get_bounding_rect())
+    return [frame.subsurface(bounds) for frame in frames]
+
+
 def tint_sprite_keeping_shading(
     surface: pygame.Surface, tint: tuple[int, int, int] | None
 ) -> pygame.Surface:
@@ -111,11 +132,11 @@ class LavaSpriteFrames:
     frames: list[pygame.Surface]
 
     @staticmethod
-    def load_unscaled_frames() -> list[pygame.Surface]:
-        """Load the unscaled lava_1..lava_8 frames from assets/images."""
-        img_dir = Path(__file__).resolve().parent.parent / "assets" / "images"
+    def load_unscaled_frames(art: LavaArt = LavaArt.MAGMA) -> list[pygame.Surface]:
+        """Load one character's unscaled lava_<art>_1..8 frames from assets/images."""
+        img_dir = asset_images_directory()
         return [
-            pygame.image.load(img_dir / f"lava_{i}.png").convert_alpha()
+            pygame.image.load(img_dir / f"lava_{art.value}_{i}.png").convert_alpha()
             for i in range(1, 9)
         ]
 
@@ -128,9 +149,9 @@ class LavaSpriteFrames:
         tint: tuple[int, int, int] | None = None,
         flip: bool = False,
     ) -> "LavaSpriteFrames":
-        """Tint, scale (with crisp pixel edges) and optionally mirror raw frames."""
+        """Crop, tint, scale (with crisp pixel edges) and optionally mirror frames."""
         frames = []
-        for raw in raw_frames:
+        for raw in crop_frames_to_shared_bounds(raw_frames):
             frame = pygame.transform.scale(
                 tint_sprite_keeping_shading(raw, tint), target_size
             )
@@ -145,30 +166,39 @@ class LavaSpriteFrames:
         raw_frames: list[pygame.Surface],
         target_size: tuple[int, int],
         *,
-        tint: tuple[int, int, int],
+        tint: tuple[int, int, int] | None = None,
         flip: bool = False,
     ) -> "LavaSpriteFrames":
-        """Frames for flying lava: a tinted lava body with flapping wings.
+        """Frames for a ground character given flapping wings so it can fly.
 
-        target_size is the whole sprite, wings included. The body keeps the lava
+        target_size is the whole sprite, wings included. The body keeps the
         art's proportions in the middle; the wings fill the space either side
         and beat once per animation cycle.
         """
-        height = target_size[1]
-        body_width = round(height * 0.9)
+        cropped = crop_frames_to_shared_bounds(raw_frames)
+        art_width, art_height = cropped[0].get_size()
+        body_size = (round(target_size[1] * art_width / art_height), target_size[1])
         frames = []
-        for index, raw in enumerate(raw_frames):
-            frame = pygame.Surface(target_size, pygame.SRCALPHA)
-            beat = math.cos(2 * math.pi * index / len(raw_frames))
-            cls._draw_flapping_wings(frame, body_width, beat)
+        for index, raw in enumerate(cropped):
             body = pygame.transform.scale(
-                tint_sprite_keeping_shading(raw, tint), (body_width, height)
+                tint_sprite_keeping_shading(raw, tint), body_size
             )
-            frame.blit(body, ((target_size[0] - body_width) // 2, 0))
+            beat = math.cos(2 * math.pi * index / len(cropped))
+            frame = cls._place_body_between_flapping_wings(body, target_size, beat)
             if flip:
                 frame = pygame.transform.flip(frame, True, False)
             frames.append(frame)
         return cls(frames=frames)
+
+    @classmethod
+    def _place_body_between_flapping_wings(
+        cls, body: pygame.Surface, frame_size: tuple[int, int], beat: float
+    ) -> pygame.Surface:
+        """One winged frame: wings at this point of the beat, body centred on top."""
+        frame = pygame.Surface(frame_size, pygame.SRCALPHA)
+        cls._draw_flapping_wings(frame, body.get_width(), beat)
+        frame.blit(body, ((frame_size[0] - body.get_width()) // 2, 0))
+        return frame
 
     @staticmethod
     def _draw_flapping_wings(

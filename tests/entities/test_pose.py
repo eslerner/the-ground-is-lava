@@ -119,11 +119,11 @@ def test_crouch_walk_cycles_frames_and_rests_on_the_still_crouch(player):
 
     seen = set()
     for _ in range(len(cycle) * 2):
-        anim.update(anim.frame_duration, 1, is_crouching=True)
+        anim.update(anim.frame_timer.frame_duration, 1, is_crouching=True)
         seen.add(anim.frame_index)
     assert seen == set(cycle)
 
-    anim.update(anim.frame_duration, 1, is_crouching=False)
+    anim.update(anim.frame_timer.frame_duration, 1, is_crouching=False)
     assert anim.frame_index in anim.sprites.moving_frame_indices(crouching=False)
 
     anim.update(0.0, 0, is_crouching=True)

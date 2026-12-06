@@ -14,7 +14,7 @@
       "lava_min_gap": 2.5,
       "lava_max_gap": 4.0,
       "lava_max_per_side": 1,
-      "lava_max_height": 46,
+      "lava_max_height": 50,
       "flyer_spawn_delay": 10.0,
       "flyer_min_gap": 10.0,
       "flyer_max_gap": 14.0
@@ -24,7 +24,7 @@
       "lava_min_gap": 1.6,
       "lava_max_gap": 2.8,
       "lava_max_per_side": 2,
-      "lava_max_height": 54,
+      "lava_max_height": 58,
       "flyer_spawn_delay": 7.0,
       "flyer_min_gap": 7.0,
       "flyer_max_gap": 10.0
@@ -41,90 +41,76 @@
   },
   "lava_types": [
     {
+      "name": "pahoehoe",
+      "height": 40,
+      "tint": null,
+      "aspect_ratio": 2.588
+    },
+    {
+      "name": "scoria",
+      "height": 46,
+      "tint": null,
+      "aspect_ratio": 0.957
+    },
+    {
       "name": "magma",
       "height": 50,
-      "tint": null
+      "tint": null,
+      "aspect_ratio": 1.143
     },
     {
-      "name": "ember",
-      "height": 34,
-      "tint": [
-        255,
-        60,
-        40
-      ]
-    },
-    {
-      "name": "sulfur",
-      "height": 42,
-      "tint": [
-        255,
-        220,
-        60
-      ]
-    },
-    {
-      "name": "toxic",
-      "height": 58,
-      "tint": [
-        110,
-        255,
-        80
-      ]
-    },
-    {
-      "name": "frost",
-      "height": 30,
-      "tint": [
-        90,
-        230,
-        255
-      ]
-    },
-    {
-      "name": "cobalt",
-      "height": 46,
-      "tint": [
-        70,
-        120,
-        255
-      ]
-    },
-    {
-      "name": "plasma",
-      "height": 62,
-      "tint": [
-        190,
-        90,
-        255
-      ]
-    },
-    {
-      "name": "bubblegum",
-      "height": 38,
-      "tint": [
-        255,
-        120,
-        200
-      ]
-    },
-    {
-      "name": "ash",
+      "name": "pumice",
       "height": 54,
-      "tint": [
-        200,
-        200,
-        200
-      ]
+      "tint": null,
+      "aspect_ratio": 1.077
+    },
+    {
+      "name": "aa",
+      "height": 58,
+      "tint": null,
+      "aspect_ratio": 1.174
+    },
+    {
+      "name": "basalt",
+      "height": 62,
+      "tint": null,
+      "aspect_ratio": 0.964
     },
     {
       "name": "obsidian",
-      "height": 26,
-      "tint": [
-        70,
-        58,
-        100
-      ]
+      "height": 66,
+      "tint": null,
+      "aspect_ratio": 0.529
+    }
+  ],
+  "flyer_types": [
+    {
+      "name": "winged_magma",
+      "art": "magma",
+      "height": 40,
+      "tint": null,
+      "aspect_ratio": 2.2,
+      "has_drawn_on_wings": true
+    },
+    {
+      "name": "volcanic_bomb",
+      "height": 34,
+      "aspect_ratio": 1.889
+    },
+    {
+      "name": "cinder_bat",
+      "height": 40,
+      "aspect_ratio": 2.059
+    },
+    {
+      "name": "ash_cloud",
+      "height": 44,
+      "aspect_ratio": 1.5
+    },
+    {
+      "name": "peles_tear",
+      "height": 32,
+      "aspect_ratio": 1.882
     }
   ]
 }

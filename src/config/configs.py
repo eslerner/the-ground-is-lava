@@ -7,7 +7,7 @@ from pathlib import Path
 import pygame
 from pygame import Vector2
 
-from config.data_structs import Difficulty, RaceOutcome
+from config.data_structs import Difficulty, LavaArt, RaceOutcome
 
 
 def load_game_config(filepath=None) -> dict:
@@ -70,17 +70,21 @@ class PlayerConfig:
 
 @dataclass(frozen=True)
 class LavaCharacterType:
-    """One kind of lava character: its name, size and colour tint.
+    """One kind of lava character: its name, art, size and colour tint.
 
-    tint is an RGB colour applied over the base lava art, or None to keep the
-    original orange look. Width follows height at aspect_ratio (width / height
-    of the source lava art) to keep the art's proportions.
+    art picks the character's frames. tint is an RGB colour applied over the
+    art, or None to keep its own colours. Width follows height at aspect_ratio
+    (width / height of the art, cropped to what its frames actually use) to
+    keep the art's proportions. has_drawn_on_wings gives a ground character
+    flapping wings so it can fly; aspect_ratio then includes the wings.
     """
 
     name: str
     height: int
     tint: tuple[int, int, int] | None = None
-    aspect_ratio: float = 0.9
+    aspect_ratio: float = 1.14
+    art: LavaArt = LavaArt.MAGMA
+    has_drawn_on_wings: bool = False
 
     @property
     def width(self) -> int:
@@ -92,14 +96,33 @@ class LavaCharacterType:
         """Fallback when the config lists no lava types: the original magma."""
         return (LavaCharacterType("magma", 50),)
 
+    @staticmethod
+    def default_flying_types() -> tuple["LavaCharacterType", ...]:
+        """Fallback when the config lists no flyer types: the winged magma."""
+        return (
+            LavaCharacterType(
+                "winged_magma",
+                40,
+                aspect_ratio=2.2,
+                has_drawn_on_wings=True,
+            ),
+        )
+
     @classmethod
     def from_dict(cls, data: dict) -> "LavaCharacterType":
-        """Create a LavaCharacterType from one entry of the config's lava_types list."""
+        """Create a LavaCharacterType from one entry of the config's lava_types list.
+
+        art defaults to the type's name, so a character only needs "art" when
+        it reuses another's frames (a tinted variant, say).
+        """
         tint = data.get("tint")
         return cls(
             name=data["name"],
             height=data["height"],
             tint=tuple(tint) if tint is not None else None,
+            aspect_ratio=data.get("aspect_ratio", 1.14),
+            art=LavaArt(data.get("art", data["name"])),
+            has_drawn_on_wings=data.get("has_drawn_on_wings", False),
         )
 
 
@@ -150,26 +173,21 @@ class GroundLavaConfig:
 
 @dataclass(frozen=True)
 class FlyingLavaConfig:
-    """Flying lava: a winged lava that crosses at head height (desktop only).
+    """Flying lava: characters that cross at head height (desktop only).
 
-    The player crouches to let it pass. clear_gap is how long the screen stays
-    free of ground lava before and after a flyer, so the player is never asked
-    to crouch and jump at once. aspect_ratio is the full width (wings
-    included) over the height.
+    The player crouches to let them pass. types are the flying characters,
+    taken in turn. clear_gap is how long the screen stays free of ground lava
+    before and after a flyer, so the player is never asked to crouch and jump
+    at once.
     """
 
-    height: int = 30
-    aspect_ratio: float = 2.2
-    tint: tuple[int, int, int] = (255, 190, 60)
+    types: tuple[LavaCharacterType, ...] = field(
+        default_factory=LavaCharacterType.default_flying_types
+    )
     spawn_delay: float = 6.0
     min_gap: float = 6.0
     max_gap: float = 9.0
     clear_gap: float = 1.0
-
-    @property
-    def as_lava_character_type(self) -> LavaCharacterType:
-        """The flyer as a lava type, sized wings and all."""
-        return LavaCharacterType("flyer", self.height, self.tint, self.aspect_ratio)
 
     @classmethod
     def from_dict(
@@ -178,10 +196,13 @@ class FlyingLavaConfig:
         """Create from flyer_* values, with a difficulty's overrides applied."""
         config = apply_difficulty_overrides(config, difficulty)
         defaults = cls()
+        raw_types = config.get("flyer_types")
         return cls(
-            height=config.get("flyer_height", defaults.height),
-            aspect_ratio=defaults.aspect_ratio,
-            tint=tuple(config.get("flyer_tint", defaults.tint)),
+            types=(
+                tuple(LavaCharacterType.from_dict(t) for t in raw_types)
+                if raw_types
+                else defaults.types
+            ),
             spawn_delay=config.get("flyer_spawn_delay", defaults.spawn_delay),
             min_gap=config.get("flyer_min_gap", defaults.min_gap),
             max_gap=config.get("flyer_max_gap", defaults.max_gap),

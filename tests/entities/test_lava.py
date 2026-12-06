@@ -9,11 +9,22 @@ import pytest
 # Run Pygame in headless mode (no physical display required)
 os.environ["SDL_VIDEODRIVER"] = "dummy"
 
-from config.configs import GroundLavaConfig, LavaCharacterType
-from config.data_structs import Difficulty, GameStateKey, TravelDirection
+from config.configs import FlyingLavaConfig, GroundLavaConfig, LavaCharacterType
+from config.data_structs import Difficulty, GameStateKey, LavaArt, TravelDirection
 from controls.event_handler import process_pygame_events
-from entities.lava import GroundLavaLane, LavaTypeRotation, create_ground_lava_lanes
+from entities.flying_lava import create_all_lava_lanes
+from entities.lava import (
+    GroundLavaLane,
+    LavaHazardLane,
+    LavaTypeRotation,
+    create_ground_lava_lanes,
+)
 from entities.player import Player
+from entities.sprites import (
+    LavaSpriteFrames,
+    asset_images_directory,
+    crop_frames_to_shared_bounds,
+)
 from main import update_game_frame
 from ui.start_screen import StartScreen
 
@@ -74,20 +85,75 @@ def _place_on_player(lane: GroundLavaLane, player: Player):
 # --- Lava types --------------------------------------------------------------
 
 
-def test_config_defines_ten_distinct_lava_types(config):
-    """Ten lava types, each with its own name, height and colour."""
+def test_config_defines_one_lava_type_per_character(config):
+    """Every lava-rock character is in play, each with its own name and height."""
     types = GroundLavaConfig.from_dict(config).types
 
-    assert len(types) == 10
-    assert len({t.name for t in types}) == 10
-    assert len({t.height for t in types}) == 10, "Every type has its own height"
-    assert len({t.tint for t in types}) == 10, "Every type has its own colour"
+    flying_art = {t.art for t in FlyingLavaConfig.from_dict(config).types}
+    ground_art = set(LavaArt) - (flying_art - {LavaArt.MAGMA})
+    assert {t.art for t in types} == ground_art, "Every ground character is used"
+    assert len({t.name for t in types}) == len(types)
+    assert len({t.height for t in types}) == len(types), "Every type has its own height"
+
+
+@pytest.mark.parametrize("art", list(LavaArt))
+def test_every_character_has_eight_frames_of_the_same_size(art):
+    """Each character's art is a full 8-frame animation on one canvas size."""
+    frames = LavaSpriteFrames.load_unscaled_frames(art)
+    assert len(frames) == 8
+    assert len({frame.get_size() for frame in frames}) == 1
+
+
+def test_configured_aspect_ratios_match_the_art(config):
+    """Each type's width/height matches its cropped art, so nothing is stretched."""
+    flyers = FlyingLavaConfig.from_dict(config).types
+    for lava_type in (*GroundLavaConfig.from_dict(config).types, *flyers):
+        if lava_type.has_drawn_on_wings:
+            continue  # the wings, not the art, set this one's width
+        frames = LavaSpriteFrames.load_unscaled_frames(lava_type.art)
+        width, height = crop_frames_to_shared_bounds(frames)[0].get_size()
+        assert lava_type.aspect_ratio == pytest.approx(
+            width / height, abs=0.02
+        ), lava_type.name
+
+
+def test_cropping_trims_unused_space_but_keeps_frames_aligned():
+    """Frames lose the border none of them use, and all stay one size."""
+    frames = LavaSpriteFrames.load_unscaled_frames(LavaArt.MAGMA)
+    cropped = crop_frames_to_shared_bounds(frames)
+    assert len({frame.get_size() for frame in cropped}) == 1
+    assert cropped[0].get_height() < frames[0].get_height(), "Headroom is gone"
+    for frame in cropped:
+        bounds = frame.get_bounding_rect()
+        assert bounds.bottom == frame.get_height(), "Feet stay on the bottom edge"
+
+
+def test_lava_type_art_defaults_to_its_name():
+    """A type named after a character uses that character's art."""
+    assert LavaCharacterType.from_dict({"name": "basalt", "height": 40}).art is (
+        LavaArt.BASALT
+    )
+
+
+def test_tinted_variant_can_reuse_another_characters_art():
+    """A recoloured variant names the art it borrows."""
+    variant = LavaCharacterType.from_dict(
+        {"name": "frost", "height": 30, "tint": [90, 230, 255], "art": "pumice"}
+    )
+    assert variant.art is LavaArt.PUMICE
+    assert variant.tint == (90, 230, 255)
+
+
+def test_unknown_lava_art_is_a_configuration_error():
+    """A typo in a type's art fails at load time, not mid-game."""
+    with pytest.raises(ValueError):
+        LavaCharacterType.from_dict({"name": "granite", "height": 40})
 
 
 def test_lava_type_width_follows_height():
     """Width scales with height so the art keeps its proportions."""
-    assert LavaCharacterType("a", 50).width == 45
-    assert LavaCharacterType("b", 30).width == 27
+    assert LavaCharacterType("a", 50).width == 57
+    assert LavaCharacterType("b", 30).width == 34
 
 
 def test_lava_type_aspect_ratio_is_configurable():
@@ -104,26 +170,27 @@ def test_missing_lava_types_falls_back_to_default():
 
 
 def test_lava_type_rotation_requires_a_type(config):  # pylint: disable=unused-argument
-    """An empty catalog is a configuration error."""
+    """An empty type rotation is a configuration error."""
     with pytest.raises(ValueError):
         LavaTypeRotation(())
 
 
 def test_lava_type_rotation_cycles_through_every_type_in_order(config):
-    """Spawns walk through all ten types, then start over."""
-    catalog = LavaTypeRotation(GroundLavaConfig.from_dict(config).types)
-    indices = [catalog.take_next_type_index() for _ in range(25)]
-    assert indices == [i % 10 for i in range(25)]
+    """Spawns walk through every type, then start over."""
+    types = GroundLavaConfig.from_dict(config).types
+    type_rotation = LavaTypeRotation(types)
+    indices = [type_rotation.take_next_type_index() for _ in range(25)]
+    assert indices == [i % len(types) for i in range(25)]
 
 
 def test_every_type_looks_different(config):
     """Each type's frames are sized to the type and differ from every other type."""
     types = GroundLavaConfig.from_dict(config).types
-    catalog = LavaTypeRotation(types)
+    type_rotation = LavaTypeRotation(types)
 
     seen = set()
     for index, lava_type in enumerate(types):
-        frame = catalog.frames_for_type(index, flip=False)[0]
+        frame = type_rotation.frames_for_type(index, flip=False)[0]
         assert frame.get_size() == (lava_type.width, lava_type.height)
         # Compare at a common size so only the colours decide.
         normalised = pygame.transform.scale(frame, (45, 50))
@@ -133,11 +200,11 @@ def test_every_type_looks_different(config):
 
 def test_right_to_left_frames_are_mirrored(config):
     """Lava entering from the right faces left."""
-    catalog = LavaTypeRotation(GroundLavaConfig.from_dict(config).types)
-    for index in range(len(catalog.types)):
+    type_rotation = LavaTypeRotation(GroundLavaConfig.from_dict(config).types)
+    for index in range(len(type_rotation.types)):
         for facing_right, facing_left in zip(
-            catalog.frames_for_type(index, flip=False),
-            catalog.frames_for_type(index, flip=True),
+            type_rotation.frames_for_type(index, flip=False),
+            type_rotation.frames_for_type(index, flip=True),
         ):
             expected = pygame.transform.flip(facing_right, True, False)
             assert _frame_bytes(facing_left) == _frame_bytes(expected)
@@ -153,7 +220,9 @@ def test_create_lanes_has_one_lane_per_direction(config):
         TravelDirection.LEFT_TO_RIGHT,
         TravelDirection.RIGHT_TO_LEFT,
     ]
-    assert lanes[0].catalog is lanes[1].catalog, "Both lanes share one type cycle"
+    assert (
+        lanes[0].type_rotation is lanes[1].type_rotation
+    ), "Both lanes share one type cycle"
 
 
 def test_left_lane_spawns_off_left_edge_and_moves_right(config):
@@ -182,9 +251,10 @@ def test_lava_is_removed_after_leaving_the_screen(config):
     player, lanes = _game_setup(config)
     for lane in lanes:
         lane.spawn_next_lava()
-    crossing_time = (config["screen_width"] + 100) / lanes[0].config.speed
+    widest = max(t.width for t in lanes[0].type_rotation.types)
+    crossing_time = (config["screen_width"] + widest + 1) / lanes[0].config.speed
     for lane in lanes:
-        lane.timer.remaining = 999  # no new spawns
+        lane.spawn_timer.remaining = 999  # no new spawns
         lane.update(crossing_time, player)
         assert not lane.lavas
 
@@ -209,8 +279,8 @@ def test_every_type_stays_in_its_lane_and_reaches_the_player(config):
     player, (left, right) = _game_setup(config)
     hitbox = _player_hitbox(player)
 
-    left_rects = [left.spawn_next_lava().rect for _ in left.catalog.types]
-    right_rects = [right.spawn_next_lava().rect for _ in right.catalog.types]
+    left_rects = [left.spawn_next_lava().rect for _ in left.type_rotation.types]
+    right_rects = [right.spawn_next_lava().rect for _ in right.type_rotation.types]
 
     for rect in left_rects:
         assert rect.bottom == left.path.anchor_y, "Left lava stands on the lane line"
@@ -227,7 +297,7 @@ def test_taller_left_lava_reaches_higher(config):
     """Different heights matter: a taller type needs a higher jump to clear."""
     _, (left, _) = _game_setup(config)
     rects = {}
-    for _ in left.catalog.types:
+    for _ in left.type_rotation.types:
         lava = left.spawn_next_lava()
         rects[lava.lava_type.height] = lava.rect
     heights = sorted(rects)
@@ -248,7 +318,7 @@ def _can_jump_over(
     for jump_frame in range(120):
         player.jump_state.land_on_ground()
         lane.lavas.clear()
-        lane.catalog.next_index = type_index
+        lane.type_rotation.next_index = type_index
         lava = lane.spawn_next_lava()
         # Start the lava one second's travel away from the player.
         lava.x = (
@@ -282,7 +352,7 @@ def test_jump_check_catches_lava_that_is_too_tall(config):
     """Sanity check for the test above: a giant left-lane lava can't be cleared."""
     config = {
         **config,
-        "lava_types": [{"name": "giant", "height": 100}],
+        "lava_types": [{"name": "giant", "height": 100, "art": "magma"}],
         "difficulties": {},
     }
     assert not _can_jump_over(config, 0, 0)
@@ -328,19 +398,19 @@ def test_all_lava_on_screen_look_different(config):
         assert len(names) == len(set(names)), names
 
 
-def test_all_ten_types_appear_during_play(config):
+def test_every_type_appears_during_play(config):
     """Over a short session every lava type shows up."""
     seen = set()
     for lanes in _simulate(config, 20.0):
         seen.update(lava.lava_type.name for lane in lanes for lava in lane.lavas)
-    assert len(seen) == 10
+    assert len(seen) == len(GroundLavaConfig.from_dict(config).types)
 
 
 def test_spawn_gaps_stay_within_configured_range(config):
     """Random gaps between spawns respect lava_min_gap and lava_max_gap."""
     _, (lane, _) = _game_setup(config)
     for _ in range(200):
-        gap = lane.timer.random_gap_between_spawns()
+        gap = lane.spawn_timer.random_gap_between_spawns()
         assert lane.config.min_gap <= gap <= lane.config.max_gap
 
 
@@ -407,4 +477,58 @@ def test_restart_clears_every_lane(config):
     assert state["phase"] == "PLAYING"
     for lane in lanes:
         assert not lane.lavas
-        assert lane.timer.remaining >= lane.config.spawn_delay + lane.config.min_gap
+        assert (
+            lane.spawn_timer.remaining >= lane.config.spawn_delay + lane.config.min_gap
+        )
+
+
+# --- Shared lane behaviour ---------------------------------------------------
+
+
+def test_every_lane_shares_the_hazard_lane_interface(config):
+    """The game loop gets flying and ground lanes that all work the same way."""
+    player_y, ground_y = _game_geometry(config)
+    player = Player(640.0, player_y, config)
+    lanes = create_all_lava_lanes(
+        1280, ground_y, player.config, config, random.Random(0)
+    )
+    assert all(isinstance(lane, LavaHazardLane) for lane in lanes)
+    assert [lane.is_drawn_in_front_of_player for lane in lanes] == [True, False, False]
+
+
+def test_hazard_lane_cannot_be_used_without_its_spawning_rules():
+    """The shared base is abstract: each kind of lane must say how it spawns."""
+    with pytest.raises(TypeError):
+        LavaHazardLane()  # pylint: disable=abstract-class-instantiated
+
+
+def test_spawner_mirrors_characters_entering_from_the_right(config):
+    """A right-to-left character gets the mirrored frames and a leftward velocity."""
+    _, (left, right) = _game_setup(config)
+    left_lava = left.spawner.spawn_next_character(400.0)
+    right.type_rotation.next_index = 0
+    left.type_rotation.next_index = 0
+    right_lava = right.spawner.spawn_next_character(400.0)
+    assert left_lava.velocity == 400.0 and right_lava.velocity == -400.0
+    left_frame = left_lava.animation.get_current_frame()
+    mirrored = pygame.transform.flip(left_frame, True, False)
+    assert pygame.image.tobytes(
+        right_lava.animation.get_current_frame(), "RGBA"
+    ) == pygame.image.tobytes(mirrored, "RGBA")
+
+
+def test_moving_drops_only_characters_that_left_the_screen(config):
+    """Characters still crossing stay; ones past the exit edge are dropped."""
+    _, (left, _) = _game_setup(config)
+    staying = left.spawn_next_lava()
+    leaving = left.spawn_next_lava()
+    leaving.x = 2000.0
+    kept = LavaHazardLane.move_and_keep_on_screen([staying, leaving], 0.0, 1280)
+    assert kept == [staying]
+
+
+def test_images_directory_holds_the_game_art():
+    """Every loader reads from one images folder, and the art is there."""
+    images = asset_images_directory()
+    assert (images / "heart.png").exists()
+    assert (images / "lava_magma_1.png").exists()

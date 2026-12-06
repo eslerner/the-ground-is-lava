@@ -26,6 +26,27 @@ class Difficulty(StrEnum):
     HARD = "hard"
 
 
+class LavaArt(StrEnum):
+    """Which character art a lava type is drawn with.
+
+    Each value names the lava_<value>_1..8.png frames in assets/images. Every
+    character is a kind of volcanic rock with its own shape and animation.
+    """
+
+    MAGMA = "magma"  # the original molten blob
+    PUMICE = "pumice"  # light, holey rock that floats and bobs
+    OBSIDIAN = "obsidian"  # glassy black shard with a travelling sparkle
+    BASALT = "basalt"  # stack of hexagonal columns that march
+    SCORIA = "scoria"  # round bubbly rock that rolls
+    PAHOEHOE = "pahoehoe"  # smooth ropy lava that inches along
+    AA = "aa"  # jagged clinker rubble that hops
+    # Flying characters (each art already includes its own way of flying).
+    VOLCANIC_BOMB = "volcanic_bomb"  # molten rock flung from a volcano, flame trail
+    CINDER_BAT = "cinder_bat"  # ash-dark bat with a glowing ember belly
+    ASH_CLOUD = "ash_cloud"  # grumpy ash plume with volcanic lightning
+    PELES_TEAR = "peles_tear"  # crying droplet of volcanic glass
+
+
 class FlyingLavaPhase(StrEnum):
     """Where the flying-lava cycle is; ground lava is held back outside GROUND.
 

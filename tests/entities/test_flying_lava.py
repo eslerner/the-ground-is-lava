@@ -16,6 +16,7 @@ from config.data_structs import (
     Difficulty,
     FlyingLavaPhase,
     GameStateKey,
+    LavaArt,
     TravelDirection,
 )
 from entities.flying_lava import (
@@ -257,13 +258,13 @@ def test_flyers_and_ground_lava_are_never_on_screen_together(config, difficulty,
 def test_ground_lanes_wait_while_a_flyer_is_due(config):
     """Once a flyer is due, no new ground lava spawns until it has been and gone."""
     player, flyer_lane, ground = _setup(config)
-    flyer_lane.airspace.next_flyer_in = 0.0
+    flyer_lane.flyer_cycle.next_flyer_in = 0.0
     for lane in ground:
-        lane.timer.remaining = 0.0  # due immediately, but held
+        lane.spawn_timer.remaining = 0.0  # due immediately, but held
 
     for _ in _run(player, flyer_lane, ground, 0.5):
         pass
-    assert flyer_lane.airspace.phase in (
+    assert flyer_lane.flyer_cycle.phase in (
         FlyingLavaPhase.WAITING,
         FlyingLavaPhase.FLYING,
     )
@@ -275,11 +276,11 @@ def test_cycle_returns_ground_lava_after_a_flyer(config, difficulty):
     """GROUND -> WAITING -> FLYING -> COOLDOWN -> GROUND, then ground lava resumes."""
     player, flyer_lane, ground = _setup(config, difficulty)
     player.pos.y = -10_000
-    flyer_lane.airspace.next_flyer_in = 0.0
+    flyer_lane.flyer_cycle.next_flyer_in = 0.0
     phases = []
     for _ in _run(player, flyer_lane, ground, 10.0):
-        if not phases or phases[-1] != flyer_lane.airspace.phase:
-            phases.append(flyer_lane.airspace.phase)
+        if not phases or phases[-1] != flyer_lane.flyer_cycle.phase:
+            phases.append(flyer_lane.flyer_cycle.phase)
     assert phases[:4] == [
         FlyingLavaPhase.WAITING,
         FlyingLavaPhase.FLYING,
@@ -328,9 +329,9 @@ def test_jump_then_crouch_then_jump_is_always_possible(config, monkeypatch, scen
     player, flyer_lane, ground = _setup(config, Difficulty.HARD, x=x)
     flyer_lane.rng = _FixedDirection(flyer_from)
     for lane in ground:
-        lane.timer.remaining = 999.0  # only the lava this test spawns
+        lane.spawn_timer.remaining = 999.0  # only the lava this test spawns
     ground[before].spawn_next_lava()  # the tallest types come up in HARD's cycle
-    flyer_lane.airspace.next_flyer_in = 0.0  # flyer due straight away
+    flyer_lane.flyer_cycle.next_flyer_in = 0.0  # flyer due straight away
 
     held: set[int] = set()
     monkeypatch.setattr(pygame.key, "get_pressed", lambda: _held_keys(*held))
@@ -348,13 +349,13 @@ def test_jump_then_crouch_then_jump_is_always_possible(config, monkeypatch, scen
         if (
             flyer_seen
             and not after_spawned
-            and flyer_lane.airspace.phase == FlyingLavaPhase.GROUND
+            and flyer_lane.flyer_cycle.phase == FlyingLavaPhase.GROUND
         ):
-            ground[after].timer.remaining = 0.0  # next ground lava at once
+            ground[after].spawn_timer.remaining = 0.0  # next ground lava at once
             after_spawned = ground[after].lavas != [] or after_spawned
         assert not any(
             lane.hits_player(player) for lane in (flyer_lane, *ground)
-        ), f"Hit at phase {flyer_lane.airspace.phase}"
+        ), f"Hit at phase {flyer_lane.flyer_cycle.phase}"
     assert flyer_seen and after_spawned, "The test got through all three hazards"
 
 
@@ -373,7 +374,7 @@ def test_no_flyers_on_mobile(config):
 def test_switching_to_mobile_mid_flight_removes_the_flyer(config):
     """If touch mode starts mid-game, any flyer goes and ground lava is released."""
     player, flyer_lane, ground = _setup(config)
-    flyer_lane.airspace.enter_phase(FlyingLavaPhase.FLYING)
+    flyer_lane.flyer_cycle.enter_phase(FlyingLavaPhase.FLYING)
     for lane in ground:
         lane.spawns_paused = True
     flyer_lane.launch_flyer()
@@ -381,7 +382,7 @@ def test_switching_to_mobile_mid_flight_removes_the_flyer(config):
     player.switch_to_touch_controls()
     flyer_lane.update(1 / 60, player)
     assert not flyer_lane.flyers
-    assert flyer_lane.airspace.phase == FlyingLavaPhase.GROUND
+    assert flyer_lane.flyer_cycle.phase == FlyingLavaPhase.GROUND
     assert not any(lane.spawns_paused for lane in ground)
 
 
@@ -401,7 +402,7 @@ def test_flyer_hit_costs_a_life_and_clears_everything(config):
     update_game_frame(state, player, [flyer_lane, *ground], 1280.0)
     assert player.lives == lives - 1
     assert not flyer_lane.flyers and not any(lane.lavas for lane in ground)
-    assert flyer_lane.airspace.phase == FlyingLavaPhase.GROUND
+    assert flyer_lane.flyer_cycle.phase == FlyingLavaPhase.GROUND
 
 
 def test_flyers_freeze_while_player_is_hurt(config):
@@ -463,22 +464,62 @@ def test_set_difficulty_switches_flyer_settings(config):
     flyer_lane.set_difficulty(Difficulty.HARD)
     assert flyer_lane.config == FlyingLavaConfig.from_dict(config, Difficulty.HARD)
     assert not flyer_lane.flyers
-    assert flyer_lane.airspace.phase == FlyingLavaPhase.GROUND
+    assert flyer_lane.flyer_cycle.phase == FlyingLavaPhase.GROUND
 
 
-def test_flyer_flaps_and_faces_its_direction(config):
-    """Wings move between frames; right-to-left flyers are mirrored."""
+def test_every_flyer_animates_and_faces_its_direction(config):
+    """Each flying character moves between frames; right-to-left ones are mirrored."""
     _, flyer_lane, _ = _setup(config)
-    left_path, left_frames = flyer_lane.routes[TravelDirection.LEFT_TO_RIGHT]
-    _, right_frames = flyer_lane.routes[TravelDirection.RIGHT_TO_LEFT]
-    lava_type = flyer_lane.config.as_lava_character_type
+    rotation = flyer_lane.type_rotation
+    for index, lava_type in enumerate(rotation.types):
+        left_frames = rotation.frames_for_type(index, flip=False)
+        right_frames = rotation.frames_for_type(index, flip=True)
+        sizes = {f.get_size() for f in left_frames}
+        assert sizes == {(lava_type.width, lava_type.height)}, lava_type.name
+        as_bytes = [pygame.image.tobytes(f, "RGBA") for f in left_frames]
+        assert len(set(as_bytes)) > 1, f"{lava_type.name} animates"
+        for left, right in zip(left_frames, right_frames):
+            mirrored = pygame.transform.flip(left, True, False)
+            assert pygame.image.tobytes(right, "RGBA") == pygame.image.tobytes(
+                mirrored, "RGBA"
+            )
 
-    assert left_path.anchor_y == flyer_lane.flight_path.anchor_y
-    assert all(f.get_size() == (lava_type.width, lava_type.height) for f in left_frames)
-    as_bytes = [pygame.image.tobytes(f, "RGBA") for f in left_frames]
-    assert len(set(as_bytes)) > 1, "Wings flap"
-    for left, right in zip(left_frames, right_frames):
-        mirrored = pygame.transform.flip(left, True, False)
-        assert pygame.image.tobytes(right, "RGBA") == pygame.image.tobytes(
-            mirrored, "RGBA"
-        )
+
+def test_config_has_several_flying_characters(config):
+    """The winged magma plus the four flying characters, each its own art."""
+    types = FlyingLavaConfig.from_dict(config).types
+    assert len(types) == 5
+    assert len({t.name for t in types}) == 5
+    assert any(t.has_drawn_on_wings and t.art is LavaArt.MAGMA for t in types)
+
+
+def test_flyers_from_either_side_fly_at_the_same_height(config):
+    """Left- and right-entering flyers share the flight path's bottom edge."""
+    _, flyer_lane, _ = _setup(config)
+    bottoms = {
+        direction: flyer_lane.spawner.spawn_next_character(400.0, direction).rect.bottom
+        for direction in TravelDirection
+    }
+    assert len(set(bottoms.values())) == 1
+    assert bottoms[TravelDirection.LEFT_TO_RIGHT] == flyer_lane.flight_path.anchor_y
+
+
+def test_flyers_take_turns(config):
+    """Consecutive flyers are different characters, cycling through them all."""
+    _, flyer_lane, _ = _setup(config)
+    count = len(flyer_lane.type_rotation.types)
+    names = [flyer_lane.launch_flyer().lava_type.name for _ in range(count * 2)]
+    assert len(set(names[:count])) == count
+    assert names[:count] == names[count:]
+
+
+def test_every_flyer_hits_standing_and_misses_crouching(config, monkeypatch):
+    """Whatever the character, its bottom edge sits in the head band."""
+    player, flyer_lane, _ = _setup(config)
+    standing = player.hitbox()
+    _crouch(player, monkeypatch)
+    crouched = player.hitbox()
+    for _ in flyer_lane.type_rotation.types:
+        flyer = flyer_lane.launch_flyer().rect
+        assert _y_overlap(flyer, standing) >= 5, flyer
+        assert _y_overlap(flyer, crouched) <= -5, flyer

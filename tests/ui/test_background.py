@@ -201,13 +201,15 @@ def test_craters_shrink_towards_the_horizon():
 def test_every_sprite_stands_out_from_the_ground(config):
     """The player and every lava (and the flyer) are easy to see on the ash."""
     base = VolcanoBackdropConfig().ground.base
-    catalog = LavaTypeRotation(GroundLavaConfig.from_dict(config).types)
-    for index, lava_type in enumerate(catalog.types):
-        color = _average_color(catalog.frames_for_type(index, False)[0])
+    type_rotation = LavaTypeRotation(GroundLavaConfig.from_dict(config).types)
+    for index, lava_type in enumerate(type_rotation.types):
+        color = _average_color(type_rotation.frames_for_type(index, False)[0])
         assert _distance(color, base) >= 80, lava_type.name
 
-    flyer = FlyingLavaConfig.from_dict(config).as_lava_character_type
-    assert _distance(flyer.tint, base) >= 80
+    flyers = LavaTypeRotation(FlyingLavaConfig.from_dict(config).types)
+    for index, lava_type in enumerate(flyers.types):
+        color = _average_color(flyers.frames_for_type(index, False)[0])
+        assert _distance(color, base) >= 80, lava_type.name
 
     player = Player(640.0, 478.0, config)
     assert _contrast(_average_color(player.animation.get_current_frame()), base) >= 3

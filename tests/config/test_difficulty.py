@@ -80,12 +80,14 @@ def test_easier_difficulties_spawn_less_lava(config):
 
 
 def test_easier_difficulties_leave_out_the_tallest_lava(config):
-    """EASY and MID skip the tallest types; HARD uses all ten."""
+    """EASY and MID skip the tallest types; HARD uses every one."""
     easy, mid, hard = _presets(config)
     tallest = [max(t.height for t in preset.types) for preset in (easy, mid, hard)]
     assert tallest == sorted(tallest)
     assert tallest[0] < tallest[2]
-    assert len(easy.types) < len(mid.types) < len(hard.types) == 10
+    assert (
+        len(easy.types) < len(mid.types) < len(hard.types) == len(config["lava_types"])
+    )
 
 
 def test_lava_speed_is_the_same_at_every_difficulty(config):
@@ -95,7 +97,7 @@ def test_lava_speed_is_the_same_at_every_difficulty(config):
 
 def test_no_difficulty_uses_top_level_values(config):
     """Without a difficulty, only the top-level lava_* values apply."""
-    assert len(GroundLavaConfig.from_dict(config).types) == 10
+    assert len(GroundLavaConfig.from_dict(config).types) == len(config["lava_types"])
 
 
 def test_missing_difficulty_entry_falls_back_to_top_level_values(config):
@@ -129,9 +131,9 @@ def test_set_difficulty_switches_settings_and_clears_lane(config):
     easy = GroundLavaConfig.from_dict(config, Difficulty.EASY)
     for lane in lanes:
         assert lane.config == easy
-        assert lane.timer.config == easy
+        assert lane.spawn_timer.config == easy
         assert not lane.lavas
-    assert lanes[0].catalog.types == easy.types
+    assert lanes[0].type_rotation.types == easy.types
 
 
 def _average_on_screen(config: dict, difficulty: Difficulty) -> float:

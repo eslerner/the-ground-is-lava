@@ -1,12 +1,14 @@
 """Module for the moving lava hazards."""
 
 import random
-from dataclasses import dataclass
+from abc import ABC, abstractmethod
+from dataclasses import dataclass, replace
 
 import pygame
 
 from config.configs import GroundLavaConfig, LavaCharacterType
-from config.data_structs import Difficulty, TravelDirection
+from config.data_structs import Difficulty, LavaArt, TravelDirection
+from entities.frame_timer import AnimationFrameTimer
 from entities.sprites import LavaSpriteFrames
 
 
@@ -16,14 +18,11 @@ class LavaFrameAnimation:
     def __init__(self, frames: list[pygame.Surface], frame_duration: float = 0.1):
         self.frames = frames
         self.frame_index = 0
-        self.timer = 0.0
-        self.frame_duration = frame_duration
+        self.frame_timer = AnimationFrameTimer(frame_duration)
 
     def update(self, dt: float):
         """Advance to the next frame once the frame duration has elapsed."""
-        self.timer += dt
-        if self.timer >= self.frame_duration:
-            self.timer -= self.frame_duration
+        if self.frame_timer.is_next_frame_due(dt):
             self.frame_index = (self.frame_index + 1) % len(self.frames)
 
     def get_current_frame(self) -> pygame.Surface:
@@ -34,13 +33,14 @@ class LavaFrameAnimation:
 class LavaTypeRotation:
     """The lava types in play, cycled in order so neighbours never look alike.
 
-    One catalog is shared by every lane, so consecutive spawns on either side
-    take consecutive types. Frames are built once per type and direction, and
-    kept when the difficulty changes which types are in play.
+    One rotation is shared by both ground lanes, so consecutive spawns on either side
+    take consecutive types. Each character's art is loaded on first use, and
+    frames are built once per type and direction, then kept when the
+    difficulty changes which types are in play.
     """
 
     def __init__(self, types: tuple[LavaCharacterType, ...]):
-        self._raw_frames = LavaSpriteFrames.load_unscaled_frames()
+        self._raw_frames_by_art: dict[LavaArt, list[pygame.Surface]] = {}
         self._frames: dict[tuple[LavaCharacterType, bool], list[pygame.Surface]] = {}
         self.types: tuple[LavaCharacterType, ...] = ()
         self.next_index = 0
@@ -64,8 +64,17 @@ class LavaTypeRotation:
         lava_type = self.types[index]
         key = (lava_type, flip)
         if key not in self._frames:
-            self._frames[key] = LavaSpriteFrames.build_ground_lava_frames(
-                self._raw_frames,
+            if lava_type.art not in self._raw_frames_by_art:
+                self._raw_frames_by_art[lava_type.art] = (
+                    LavaSpriteFrames.load_unscaled_frames(lava_type.art)
+                )
+            build = (
+                LavaSpriteFrames.build_flying_lava_frames
+                if lava_type.has_drawn_on_wings
+                else LavaSpriteFrames.build_ground_lava_frames
+            )
+            self._frames[key] = build(
+                self._raw_frames_by_art[lava_type.art],
                 (lava_type.width, lava_type.height),
                 tint=lava_type.tint,
                 flip=flip,
@@ -177,7 +186,89 @@ class LavaSpawnTimer:
         return True
 
 
-class GroundLavaLane:
+@dataclass
+class LavaCharacterSpawner:
+    """Creates lava characters on a lane path, taking lava types in turn."""
+
+    path: LavaLanePath
+    type_rotation: LavaTypeRotation
+
+    def spawn_next_character(
+        self, speed: float, direction: TravelDirection | None = None
+    ) -> LavaCharacter:
+        """The next type's character, just off-screen on its entry side.
+
+        direction overrides the path's own (flyers pick a side each time);
+        right-to-left characters get mirrored frames.
+        """
+        path = (
+            self.path if direction is None else replace(self.path, direction=direction)
+        )
+        index = self.type_rotation.take_next_type_index()
+        lava_type = self.type_rotation.types[index]
+        frames = self.type_rotation.frames_for_type(
+            index, flip=path.direction == TravelDirection.RIGHT_TO_LEFT
+        )
+        return LavaCharacter(
+            lava_type,
+            frames,
+            path.offscreen_spawn_rect(lava_type),
+            path.direction * speed,
+        )
+
+
+class LavaHazardLane(ABC):
+    """A lane of lava characters that the game loop updates, checks and draws.
+
+    Ground and flying lanes share this interface, so the loop treats every
+    lane alike. Subclasses decide when characters spawn; colliding, drawing
+    and dropping characters that left the screen are shared here.
+    """
+
+    @property
+    @abstractmethod
+    def on_screen_characters(self) -> list[LavaCharacter]:
+        """The lane's characters currently crossing the screen."""
+
+    @property
+    @abstractmethod
+    def is_drawn_in_front_of_player(self) -> bool:
+        """Whether this lane is drawn over the player (else behind)."""
+
+    @abstractmethod
+    def set_difficulty(self, difficulty: Difficulty) -> None:
+        """Switch to a difficulty's settings and start the lane over."""
+
+    @abstractmethod
+    def clear_and_restart(self) -> None:
+        """Remove every character and restart the lane's spawn countdown."""
+
+    @abstractmethod
+    def update(self, dt: float, player) -> None:
+        """Move characters and spawn new ones when due."""
+
+    def hits_player(self, player) -> bool:
+        """Return True if any character in this lane hits the player."""
+        return any(lava.hits_player(player) for lava in self.on_screen_characters)
+
+    def draw(self, screen) -> None:
+        """Draw every character in the lane."""
+        for lava in self.on_screen_characters:
+            lava.draw(screen)
+
+    @staticmethod
+    def move_and_keep_on_screen(
+        characters: list[LavaCharacter], dt: float, screen_width: int
+    ) -> list[LavaCharacter]:
+        """Move every character; return the ones that haven't left the screen."""
+        for lava in characters:
+            lava.update(dt)
+        return [
+            lava for lava in characters if not lava.has_fully_left_screen(screen_width)
+        ]
+
+
+class GroundLavaLane(LavaHazardLane):
     """Spawns and moves several lava characters entering from one side.
 
     presets holds the lava settings for each difficulty; set_difficulty picks
@@ -188,23 +279,27 @@ class GroundLavaLane:
         self,
         path: LavaLanePath,
         presets: dict[Difficulty, GroundLavaConfig],
-        catalog: LavaTypeRotation,
+        type_rotation: LavaTypeRotation,
         rng: random.Random | None = None,
     ):
-        self.path = path
+        self.spawner = LavaCharacterSpawner(path, type_rotation)
         self.presets = presets
         self.config = presets[Difficulty.MID]
-        self.catalog = catalog
-        self.timer = LavaSpawnTimer(self.config, rng or random.Random())
+        self.spawn_timer = LavaSpawnTimer(self.config, rng or random.Random())
         self.lavas: list[LavaCharacter] = []
         self.spawns_paused = False  # set by the flying lava to keep the screen clear
 
     def set_difficulty(self, difficulty: Difficulty):
         """Switch to a difficulty's lava settings and clear the lane."""
         self.config = self.presets[difficulty]
-        self.timer.config = self.config
-        self.catalog.switch_to_types(self.config.types)
+        self.spawn_timer.config = self.config
+        self.type_rotation.switch_to_types(self.config.types)
         self.clear_and_restart()
+
+    @property
+    def on_screen_characters(self) -> list[LavaCharacter]:
+        """The lava currently crossing in this lane."""
+        return self.lavas
 
     @property
     def is_drawn_in_front_of_player(self) -> bool:
@@ -212,22 +307,23 @@ class GroundLavaLane:
         return False
 
     @property
+    def path(self) -> LavaLanePath:
+        """Where this lane's lava runs."""
+        return self.spawner.path
+
+    @property
+    def type_rotation(self) -> LavaTypeRotation:
+        """The lava types this lane takes in turn (shared with the other lane)."""
+        return self.spawner.type_rotation
+
+    @property
     def direction(self) -> TravelDirection:
         """Travel direction of every lava in this lane."""
         return self.path.direction
 
     def spawn_next_lava(self) -> LavaCharacter:
-        """Add the next lava type from the catalog at this lane's entry edge."""
-        index = self.catalog.take_next_type_index()
-        lava_type = self.catalog.types[index]
-        lava = LavaCharacter(
-            lava_type,
-            self.catalog.frames_for_type(
-                index, flip=self.direction == TravelDirection.RIGHT_TO_LEFT
-            ),
-            self.path.offscreen_spawn_rect(lava_type),
-            self.direction * self.config.speed,
-        )
+        """Add the next lava type at this lane's entry edge."""
+        lava = self.spawner.spawn_next_character(self.config.speed)
         self.lavas.append(lava)
         return lava
 
@@ -239,15 +335,11 @@ class GroundLavaLane:
         if player.hurt_state.is_hurt:
             return
 
-        for lava in self.lavas:
-            lava.update(dt)
-        self.lavas = [
-            lava
-            for lava in self.lavas
-            if not lava.has_fully_left_screen(self.path.screen_width)
-        ]
+        self.lavas = self.move_and_keep_on_screen(
+            self.lavas, dt, self.path.screen_width
+        )
 
-        due = self.timer.count_down_and_check_spawn_due(dt)
+        due = self.spawn_timer.count_down_and_check_spawn_due(dt)
         if (
             due
             and not self.spawns_paused
@@ -255,20 +347,11 @@ class GroundLavaLane:
         ):
             self.spawn_next_lava()
 
-    def hits_player(self, player) -> bool:
-        """Return True if any lava in this lane hits the player."""
-        return any(lava.hits_player(player) for lava in self.lavas)
-
     def clear_and_restart(self):
         """Clear the lane and wait the start-up delay before spawning again."""
         self.lavas.clear()
         self.spawns_paused = False
-        self.timer.restart_with_startup_delay()
-
-    def draw(self, screen):
-        """Draw every lava in the lane."""
-        for lava in self.lavas:
-            lava.draw(screen)
+        self.spawn_timer.restart_with_startup_delay()
 
 
 def create_ground_lava_lanes(
@@ -286,14 +369,14 @@ def create_ground_lava_lanes(
     y-ranges therefore never overlap whatever the lava heights.
     """
     presets = {d: GroundLavaConfig.from_dict(config, d) for d in Difficulty}
-    catalog = LavaTypeRotation(presets[difficulty].types)
+    shared_type_rotation = LavaTypeRotation(presets[difficulty].types)
     rng = rng or random.Random()
     anchor_y = int(ground_y)
     lanes = [
         GroundLavaLane(
             LavaLanePath(screen_width, anchor_y, direction, grows_up=grows_up),
             presets,
-            catalog,
+            shared_type_rotation,
             rng,
         )
         for direction, grows_up in (

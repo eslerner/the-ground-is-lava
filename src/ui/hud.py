@@ -7,6 +7,7 @@ import pygame
 
 from config.configs import HudConfig, TouchZoneGuidesConfig
 from config.data_structs import PygameColorName
+from entities.sprites import asset_images_directory
 from ui.text import draw_centered_text
 
 
@@ -36,11 +37,9 @@ class SurvivalScoreTracker:
 class HudSpritesAndFonts:
     """Loads and manages sprites and fonts used by the HUD."""
 
-    def __init__(self, assets_dir: Path) -> None:
-        """Load heart sprites and initialize HUD fonts from the assets directory."""
-        raw_heart = pygame.image.load(
-            assets_dir / "images" / "heart.png"
-        ).convert_alpha()
+    def __init__(self, images_dir: Path) -> None:
+        """Load heart sprites from images_dir and initialize HUD fonts."""
+        raw_heart = pygame.image.load(images_dir / "heart.png").convert_alpha()
         self.heart_img = pygame.transform.smoothscale(raw_heart, (28, 28))
 
         self.empty_heart_img = self.heart_img.copy()
@@ -117,8 +116,7 @@ class HeadsUpDisplay:
         self.is_mobile = is_mobile
         self.score_tracker = SurvivalScoreTracker()
 
-        assets_dir = Path(__file__).resolve().parent.parent / "assets"
-        self.assets = HudSpritesAndFonts(assets_dir)
+        self.assets = HudSpritesAndFonts(asset_images_directory())
         self.touch_hints = TouchZoneGuides(
             self.assets.hint_font, self.config.touch_hints
         )

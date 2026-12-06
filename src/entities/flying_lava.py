@@ -1,4 +1,4 @@
-"""Flying lava: winged lava at head height that the player crouches under.
+"""Flying lava: flying characters at head height that the player crouches under.
 
 Desktop only (phones can't crouch). A FlyingLavaLane also coordinates the ground
 lanes so a flyer and ground lava are never on screen together: the player can
@@ -6,19 +6,19 @@ always crouch under one and jump the other, but never needs to do both at once.
 """
 
 import random
-from dataclasses import dataclass, replace
-
-import pygame
+from dataclasses import dataclass
 
 from config.configs import FlyingLavaConfig, PlayerConfig
 from config.data_structs import Difficulty, FlyingLavaPhase, TravelDirection
 from entities.lava import (
     GroundLavaLane,
     LavaCharacter,
+    LavaCharacterSpawner,
+    LavaHazardLane,
     LavaLanePath,
+    LavaTypeRotation,
     create_ground_lava_lanes,
 )
-from entities.sprites import LavaSpriteFrames
 
 
 @dataclass
@@ -51,13 +51,13 @@ def flying_lava_bottom_y(player_config: PlayerConfig) -> int:
     return round(feet_y - head_band)
 
 
-class FlyingLavaLane:
-    """Sends flying lava across, one at a time, from a random side.
+class FlyingLavaLane(LavaHazardLane):
+    """Sends flying characters across, one at a time, from a random side.
 
-    sky is the flight path (its direction is ignored: each flyer picks a side).
-    Works like a GroundLavaLane (update, hits_player, clear_and_restart, set_difficulty,
-    draw) so the game loop treats it as one more lane. It must be updated
-    before the ground lanes so a hold takes effect the same frame.
+    Flyers take the configured flying types in turn, so each one looks
+    different from the last. sky is the flight path (its direction is
+    ignored: each flyer picks a side). It must be updated before the ground
+    lanes so pausing their spawns takes effect the same frame.
     """
 
     def __init__(
@@ -71,37 +71,31 @@ class FlyingLavaLane:
         self.config = presets[Difficulty.MID]
         self.ground_lanes = ground_lanes
         self.rng = rng
-        self.routes = self._build_flight_paths_and_frames(sky)
+        self.spawner = LavaCharacterSpawner(sky, LavaTypeRotation(self.config.types))
         self.flyers: list[LavaCharacter] = []
-        self.airspace = FlyingLavaCycle()
+        self.flyer_cycle = FlyingLavaCycle()
         self.clear_and_restart()
 
     def set_difficulty(self, difficulty: Difficulty) -> None:
         """Switch to a difficulty's flyer settings and start over."""
-        previous = self.config.as_lava_character_type
         self.config = self.presets[difficulty]
-        if self.config.as_lava_character_type != previous:
-            self.routes = self._build_flight_paths_and_frames(self.flight_path)
+        self.type_rotation.switch_to_types(self.config.types)
         self.clear_and_restart()
 
     def clear_and_restart(self) -> None:
         """Clear the sky, release the ground lanes, and restart the countdown."""
         self.flyers.clear()
-        self.airspace.enter_phase(FlyingLavaPhase.GROUND)
+        self.flyer_cycle.enter_phase(FlyingLavaPhase.GROUND)
         self._pause_ground_lava_spawning(False)
-        self.airspace.next_flyer_in = (
+        self.flyer_cycle.next_flyer_in = (
             self.config.spawn_delay + self._random_gap_before_next_flyer()
         )
 
     def launch_flyer(self) -> LavaCharacter:
-        """Launch a flyer from a random side."""
+        """Launch the next flying character from a random side."""
         direction = self.rng.choice(list(TravelDirection))
-        path, frames = self.routes[direction]
-        lava_type = self.config.as_lava_character_type
         speed = self.ground_lanes[0].config.speed
-        flyer = LavaCharacter(
-            lava_type, frames, path.offscreen_spawn_rect(lava_type), direction * speed
-        )
+        flyer = self.spawner.spawn_next_character(speed, direction)
         self.flyers.append(flyer)
         return flyer
 
@@ -111,45 +105,35 @@ class FlyingLavaLane:
             return
         if player.is_mobile:
             # Phones can't crouch, so no flyers (even if mobile mode starts mid-game).
-            if self.flyers or self.airspace.phase != FlyingLavaPhase.GROUND:
+            if self.flyers or self.flyer_cycle.phase != FlyingLavaPhase.GROUND:
                 self.clear_and_restart()
             return
 
-        for flyer in self.flyers:
-            flyer.update(dt)
-        width = self.flight_path.screen_width
-        self.flyers = [f for f in self.flyers if not f.has_fully_left_screen(width)]
+        self.flyers = self.move_and_keep_on_screen(
+            self.flyers, dt, self.flight_path.screen_width
+        )
 
-        airspace = self.airspace
-        if airspace.phase == FlyingLavaPhase.GROUND:
-            airspace.next_flyer_in -= dt
-            if airspace.next_flyer_in <= 0:
-                airspace.enter_phase(FlyingLavaPhase.WAITING)
+        flyer_cycle = self.flyer_cycle
+        if flyer_cycle.phase == FlyingLavaPhase.GROUND:
+            flyer_cycle.next_flyer_in -= dt
+            if flyer_cycle.next_flyer_in <= 0:
+                flyer_cycle.enter_phase(FlyingLavaPhase.WAITING)
                 self._pause_ground_lava_spawning(True)
-        elif airspace.phase == FlyingLavaPhase.WAITING:
+        elif flyer_cycle.phase == FlyingLavaPhase.WAITING:
             ground_busy = any(lane.lavas for lane in self.ground_lanes)
-            airspace.clear_time = 0.0 if ground_busy else airspace.clear_time + dt
-            if airspace.clear_time >= self.config.clear_gap:
+            flyer_cycle.clear_time = 0.0 if ground_busy else flyer_cycle.clear_time + dt
+            if flyer_cycle.clear_time >= self.config.clear_gap:
                 self.launch_flyer()
-                airspace.enter_phase(FlyingLavaPhase.FLYING)
-        elif airspace.phase == FlyingLavaPhase.FLYING:
+                flyer_cycle.enter_phase(FlyingLavaPhase.FLYING)
+        elif flyer_cycle.phase == FlyingLavaPhase.FLYING:
             if not self.flyers:
-                airspace.enter_phase(FlyingLavaPhase.COOLDOWN)
+                flyer_cycle.enter_phase(FlyingLavaPhase.COOLDOWN)
         else:  # COOLDOWN
-            airspace.clear_time += dt
-            if airspace.clear_time >= self.config.clear_gap:
-                airspace.enter_phase(FlyingLavaPhase.GROUND)
+            flyer_cycle.clear_time += dt
+            if flyer_cycle.clear_time >= self.config.clear_gap:
+                flyer_cycle.enter_phase(FlyingLavaPhase.GROUND)
                 self._pause_ground_lava_spawning(False)
-                airspace.next_flyer_in = self._random_gap_before_next_flyer()
-
-    def hits_player(self, player) -> bool:
-        """Return True if a flyer hits the player."""
-        return any(flyer.hits_player(player) for flyer in self.flyers)
-
-    def draw(self, screen) -> None:
-        """Draw every flyer."""
-        for flyer in self.flyers:
-            flyer.draw(screen)
+                flyer_cycle.next_flyer_in = self._random_gap_before_next_flyer()
 
     def _random_gap_before_next_flyer(self) -> float:
         return self.rng.uniform(self.config.min_gap, self.config.max_gap)
@@ -159,32 +143,24 @@ class FlyingLavaLane:
             lane.spawns_paused = hold
 
     @property
+    def on_screen_characters(self) -> list[LavaCharacter]:
+        """The flyers currently crossing the sky."""
+        return self.flyers
+
+    @property
     def is_drawn_in_front_of_player(self) -> bool:
         """Flying lava passes in front of the player."""
         return True
 
     @property
     def flight_path(self) -> LavaLanePath:
-        """The flight path (left-to-right copy)."""
-        return self.routes[TravelDirection.LEFT_TO_RIGHT][0]
+        """The flight path (its direction is ignored: each flyer picks a side)."""
+        return self.spawner.path
 
-    def _build_flight_paths_and_frames(
-        self, sky: LavaLanePath
-    ) -> dict[TravelDirection, tuple[LavaLanePath, list[pygame.Surface]]]:
-        """Each direction's flight path and (mirrored as needed) frames."""
-        raw = LavaSpriteFrames.load_unscaled_frames()
-        lava_type = self.config.as_lava_character_type
-        size = (lava_type.width, lava_type.height)
-        routes = {}
-        for direction in TravelDirection:
-            frames = LavaSpriteFrames.build_flying_lava_frames(
-                raw,
-                size,
-                tint=lava_type.tint or (255, 255, 255),
-                flip=direction == TravelDirection.RIGHT_TO_LEFT,
-            ).frames
-            routes[direction] = (replace(sky, direction=direction), frames)
-        return routes
+    @property
+    def type_rotation(self) -> LavaTypeRotation:
+        """The flying characters, taken in turn."""
+        return self.spawner.type_rotation
 
 
 def create_all_lava_lanes(
@@ -193,7 +169,7 @@ def create_all_lava_lanes(
     player_config: PlayerConfig,
     config: dict,
     rng: random.Random | None = None,
-) -> list:
+) -> list[LavaHazardLane]:
     """Every hazard lane for a game: the flyer lane first, then the ground lanes.
 
     The flyer lane comes first because it decides, each frame, whether the
