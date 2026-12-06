@@ -109,14 +109,8 @@ class AnimationState:
 
     def get_current_frame(self) -> pygame.Surface:
         """Return the active surface based on crouch state, direction, and frame index."""
-        if self.is_crouching:
-            return (
-                self.sprites.crouch_right
-                if self.facing_right
-                else self.sprites.crouch_left
-            )
-
-        frames = (
-            self.sprites.walk_right if self.facing_right else self.sprites.walk_left
+        return self.sprites.frame(
+            crouching=self.is_crouching,
+            facing_right=self.facing_right,
+            index=self.frame_index,
         )
-        return frames[self.frame_index]

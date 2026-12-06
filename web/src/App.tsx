@@ -20,6 +20,7 @@ import {
   type HighScores,
 } from './scores/highScores.ts';
 import { NameChecker, nameLength } from './scores/playerNames.ts';
+import { useMultiplayer } from './multiplayer/useMultiplayer.ts';
 
 export default function App() {
   const [highScores, setHighScores] = useState<HighScores>(() =>
@@ -40,6 +41,8 @@ export default function App() {
   const phone = isPhone((query) => window.matchMedia(query));
   // Phones go fullscreen by themselves; desktops get a button where supported.
   const showFullscreenButton = !phone && document.fullscreenEnabled;
+  // Two-player games: the lobby and its screens live inside the game.
+  useMultiplayer();
 
   useEffect(() => {
     const handleMessage = (event: MessageEvent) => {

@@ -13,7 +13,7 @@ def _is_emscripten() -> bool:
     return cast(str, sys.platform) == "emscripten"
 
 
-def _get_browser_window() -> Any:
+def browser_window() -> Any:
     """Return the pygbag browser window object, or None outside the browser."""
     if not _is_emscripten():
         return None
@@ -60,7 +60,7 @@ def is_phone_device(window: Any = None) -> bool:
     check a specific browser window object; by default the pygbag one is used.
     """
     if window is None:
-        window = _get_browser_window()
+        window = browser_window()
     if window is None:
         return False
 
@@ -81,3 +81,28 @@ def is_phone_device(window: Any = None) -> bool:
 def is_touch_event(event: pygame.event.Event) -> bool:
     """Return True for a finger touching the screen."""
     return event.type == pygame.FINGERDOWN
+
+
+def screen_width() -> int:
+    """Width of the game screen (0 before the display is set up)."""
+    surface = pygame.display.get_surface()
+    return surface.get_width() if surface else 0
+
+
+def press_position(event: pygame.event.Event) -> tuple[float, float] | None:
+    """Screen position of a finger press or real left click, else None.
+
+    SDL's mouse copy of a finger touch (touch=True) is skipped so one tap
+    never counts twice.
+    """
+    if event.type == pygame.FINGERDOWN:
+        surface = pygame.display.get_surface()
+        width, height = surface.get_size() if surface else (0, 0)
+        return event.x * width, event.y * height
+    if (
+        event.type == pygame.MOUSEBUTTONDOWN
+        and getattr(event, "button", 1) == 1
+        and not getattr(event, "touch", False)
+    ):
+        return event.pos
+    return None

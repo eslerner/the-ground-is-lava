@@ -7,6 +7,7 @@ import pygame
 
 from config.configs import HudConfig, TouchHintsConfig
 from config.data_structs import Colors
+from ui.text import draw_centered_text
 
 
 @dataclass
@@ -180,20 +181,6 @@ class HeadsUpDisplay:
             center = (screen.get_width() // 2, screen.get_height() // 2 - 40)
             fade = self.game_over_timer / self.config.game_over_duration
             alpha = int(255 * fade)
-            self._draw_centered_text(
+            draw_centered_text(
                 screen, "GAME OVER", self.assets.title_font, center, alpha=alpha
             )
-
-    @staticmethod
-    def _draw_centered_text(
-        screen: pygame.Surface,
-        text: str,
-        font: pygame.font.Font,
-        center: tuple[int, int],
-        alpha: int = 255,
-    ) -> None:
-        """Render text onto a surface with optional alpha and blit it centered."""
-        surf = font.render(text, True, Colors.WHITE)
-        surf.set_alpha(alpha)
-        rect = surf.get_rect(center=center)
-        screen.blit(surf, rect)

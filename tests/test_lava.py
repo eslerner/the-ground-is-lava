@@ -15,7 +15,7 @@ from controls.event_handler import handle_events
 from entities.lava import LavaCatalog, LavaLane, create_lanes
 from entities.player import Player
 from main import update
-from ui.difficulty_menu import DifficultyMenu
+from ui.start_screen import StartScreen
 
 
 def _game_geometry(config: dict) -> tuple[float, float]:
@@ -400,7 +400,7 @@ def test_restart_clears_every_lane(config):
 
     pygame.event.clear()
     pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_SPACE))
-    handle_events(state, player, lanes, DifficultyMenu())
+    handle_events(state, player, lanes, StartScreen())
 
     assert state["phase"] == "PLAYING"
     for lane in lanes:

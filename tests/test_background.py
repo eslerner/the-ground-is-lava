@@ -12,6 +12,7 @@ from entities.player import Player
 from main import Scene, draw, new_game_state
 from ui.background import Background, PixelArtPainter
 from ui.difficulty_menu import DifficultyMenu
+from ui.start_screen import StartScreen
 
 SIZE = (1280, 720)
 HORIZON = 360
@@ -150,13 +151,18 @@ def test_menu_text_stays_readable(background):
 
 @pytest.mark.usefixtures("config")
 def test_menu_text_area_fits_the_menu():
-    """The calm area covers where the menu's title, buttons and hints are drawn."""
-    menu = DifficultyMenu()
+    """The calm area covers the menu's toggle, title, buttons, hints and START."""
+    screen = StartScreen()
     area = pygame.Rect(BackgroundConfig().text_area)
-    for rect in menu.button_rects(SIZE):
+    buttons = [
+        *screen.mode_toggle.rects(SIZE[0]),
+        *DifficultyMenu().button_rects(SIZE),
+        *screen.lobby_panel.buttons.rects(SIZE[0]),
+    ]
+    for rect in buttons:
         assert area.contains(rect)
-    assert area.top < menu.config.layout.title_y
-    assert area.bottom > menu.config.layout.controls_y
+    assert area.top < screen.config.layout.title_y
+    assert area.bottom > screen.config.layout.controls_y
 
 
 # --- Cratered ground ----------------------------------------------------------
@@ -219,7 +225,7 @@ def test_game_draws_the_backdrop_first(config, background):
     state = {**new_game_state(), "phase": "PLAYING"}
 
     screen.fill((0, 0, 0))
-    draw(screen, state, player, lanes, Scene(background, DifficultyMenu()))
+    draw(screen, state, player, lanes, Scene(background, StartScreen()))
     for point in [(5, 700), (1275, 700), (640, 40), (100, 300)]:
         assert screen.get_at(point) == background.surface.get_at(point)
     assert screen.get_at((640, 478)) != background.surface.get_at((640, 478))

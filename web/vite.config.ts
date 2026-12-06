@@ -1,3 +1,4 @@
+/// <reference types="vitest/config" />
 import react from '@vitejs/plugin-react'
 import { defineConfig, type Plugin } from 'vite'
 
@@ -34,5 +35,10 @@ export default defineConfig({
   base: '/',
   server: {
     host: true, // Exposes the server to your local network
+  },
+  test: {
+    // Component and hook tests; plain .test.ts files run under node --test.
+    environment: 'jsdom',
+    include: ['src/**/*.test.tsx'],
   },
 })

@@ -2,22 +2,32 @@
 
 import pygame
 
-from config.data_structs import Difficulty, StateKeys
+from config.data_structs import Difficulty, PlayerMode, StateKeys
 from controls.device_utils import is_touch_event
+from network.match import TwoPlayerMatch
+from ui.start_screen import ChangeMode, CopyInvite, JoinGame, StartGame, StartScreen
 
 
 def is_menu_open(state, player) -> bool:
-    """The difficulty menu shows at the start and once Game Over has faded."""
+    """The start menu shows at the start and once Game Over has faded."""
     return state["phase"] == "START" or (
         state["phase"] == "GAME_OVER" and player.hud.game_over_timer <= 0
     )
 
 
-def handle_events(state, player, lanes, menu):
-    """Route Pygame events based on the current game phase."""
+def handle_events(
+    state, player, lanes, menu: StartScreen, match: TwoPlayerMatch | None = None
+):
+    """Route Pygame events based on the current game phase.
+
+    match is the two-player connection; without one (None) only 1 player
+    games can start.
+    """
     for event in pygame.event.get():
         if event.type == pygame.QUIT or (
-            event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE
+            event.type == pygame.KEYDOWN
+            and event.key == pygame.K_ESCAPE
+            and not menu.typing
         ):
             state[StateKeys.RUNNING] = False
             return
@@ -31,14 +41,34 @@ def handle_events(state, player, lanes, menu):
         if not is_menu_open(state, player):
             continue
 
-        difficulty = menu.handle_event(event)
-        if difficulty is not None:
-            start_game(state, player, lanes, difficulty)
+        apply_menu_action(state, player, lanes, menu.handle_event(event), match)
 
 
-def start_game(state, player, lanes, difficulty: Difficulty):
-    """Begin a fresh game at the chosen difficulty."""
+def apply_menu_action(
+    state,
+    player,
+    lanes,
+    action: StartGame | ChangeMode | JoinGame | CopyInvite | None,
+    match: TwoPlayerMatch | None,
+):
+    """Carry out what the player picked on the start menu.
+
+    A 1 player game starts at once. Everything else goes to the lobby, which
+    each action knows how to ask (a race only starts when the lobby says so,
+    for both players together). Offline (match is None) only 1 player works.
+    """
+    if isinstance(action, StartGame) and action.mode is PlayerMode.SOLO:
+        start_game(state, player, lanes, action.difficulty)
+    elif action is not None and match is not None:
+        action.send(match)
+
+
+def start_game(
+    state, player, lanes, difficulty: Difficulty, mode: PlayerMode = PlayerMode.SOLO
+):
+    """Begin a fresh game at the chosen difficulty, alone or as a race."""
     state[StateKeys.DIFFICULTY] = difficulty
+    state[StateKeys.PLAYER_MODE] = mode
     player.reset()
     for lane in lanes:
         lane.set_difficulty(difficulty)

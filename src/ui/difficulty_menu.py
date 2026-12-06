@@ -3,11 +3,14 @@
 import pygame
 
 from config.configs import MenuConfig
-from config.data_structs import Colors, Difficulty
+from config.data_structs import Difficulty
+from controls.device_utils import press_position, screen_width
+from ui.button_row import ButtonRow
+from ui.text import draw_centered_text
 
 
 class DifficultyMenu:
-    """Lets the player pick EASY, MID or HARD, which then starts the game.
+    """Lets the player pick EASY, MID or HARD.
 
     Desktop: A/D or the arrow keys move the highlight and SPACE/ENTER picks it,
     1-3 pick directly, or click a button. Mobile: tap a button. Text, layout
@@ -21,10 +24,22 @@ class DifficultyMenu:
     ) -> None:
         self.config = config or MenuConfig()
         self.options = tuple(Difficulty)
-        self.selected_index = self.options.index(default)
+        self.buttons = ButtonRow(
+            [option.value.upper() for option in self.options],
+            self.config.layout.difficulties,
+            selected_index=self.options.index(default),
+        )
         self.title_font = pygame.font.SysFont("arial", 52, bold=True)
-        self.button_font = pygame.font.SysFont("arial", 40, bold=True)
         self.hint_font = pygame.font.SysFont("arial", 26)
+
+    @property
+    def selected_index(self) -> int:
+        """Position of the highlighted difficulty in options."""
+        return self.buttons.selected_index
+
+    @selected_index.setter
+    def selected_index(self, index: int) -> None:
+        self.buttons.selected_index = index
 
     @property
     def selected(self) -> Difficulty:
@@ -33,32 +48,16 @@ class DifficultyMenu:
 
     def button_rects(self, screen_size: tuple[int, int]) -> list[pygame.Rect]:
         """Screen rects of the buttons, left to right in option order."""
-        layout = self.config.layout
-        width, height = layout.button_size
-        count = len(self.options)
-        total = count * width + (count - 1) * layout.button_gap
-        left = (screen_size[0] - total) // 2
-        rects = []
-        for i in range(count):
-            rect = pygame.Rect(0, 0, width, height)
-            rect.midleft = (left + i * (width + layout.button_gap), layout.buttons_y)
-            rects.append(rect)
-        return rects
+        return self.buttons.rects(screen_size[0])
 
     def handle_event(self, event: pygame.event.Event) -> Difficulty | None:
         """Update the highlight; return a difficulty once one is chosen."""
         if event.type == pygame.KEYDOWN:
             return self._handle_key(event.key)
 
-        pos = self._press_position(event)
-        if pos is None:
-            return None
-        surface = pygame.display.get_surface()
-        size = surface.get_size() if surface else (0, 0)
-        for index, rect in enumerate(self.button_rects(size)):
-            if rect.collidepoint(pos):
-                return self._choose(index)
-        return None
+        pos = press_position(event)
+        index = None if pos is None else self.buttons.index_at(pos, screen_width())
+        return None if index is None else self._choose(index)
 
     def draw(
         self,
@@ -66,39 +65,24 @@ class DifficultyMenu:
         *,
         is_mobile: bool,
         controls_hint: str | None = None,
+        hints: bool = True,
     ) -> None:
-        """Draw the title, buttons (highlight on the selected one) and hints."""
+        """Draw the title and buttons, and (unless hints=False) the hint lines."""
         text, layout = self.config.text, self.config.layout
         center_x = screen.get_width() // 2
-        self._blit_centered(
-            screen,
-            self.title_font.render(text.title, True, Colors.WHITE),
-            (center_x, layout.title_y),
+        draw_centered_text(
+            screen, text.title, self.title_font, (center_x, layout.title_y)
         )
-
-        for index, rect in enumerate(self.button_rects(screen.get_size())):
-            chosen = index == self.selected_index
-            if chosen:
-                pygame.draw.rect(screen, layout.highlight_color, rect, border_radius=14)
-            pygame.draw.rect(screen, Colors.WHITE, rect, width=4, border_radius=14)
-            label = self.options[index].value.upper()
-            text_color = Colors.BLACK if chosen else Colors.WHITE
-            self._blit_centered(
-                screen, self.button_font.render(label, True, text_color), rect.center
-            )
+        self.buttons.draw(screen)
+        if not hints:
+            return
 
         hint = text.mobile_hint if is_mobile else text.desktop_hint
-        self._blit_centered(
-            screen,
-            self.hint_font.render(hint, True, Colors.WHITE),
-            (center_x, layout.hint_y),
-        )
+        draw_centered_text(screen, hint, self.hint_font, (center_x, layout.hint_y))
         controls = controls_hint or (None if is_mobile else text.desktop_controls)
         if controls:
-            self._blit_centered(
-                screen,
-                self.hint_font.render(controls, True, Colors.WHITE),
-                (center_x, layout.controls_y),
+            draw_centered_text(
+                screen, controls, self.hint_font, (center_x, layout.controls_y)
             )
 
     def _handle_key(self, key: int) -> Difficulty | None:
@@ -116,28 +100,3 @@ class DifficultyMenu:
     def _choose(self, index: int) -> Difficulty:
         self.selected_index = index
         return self.selected
-
-    @staticmethod
-    def _press_position(event: pygame.event.Event) -> tuple[float, float] | None:
-        """Screen position of a finger press or real mouse click, else None.
-
-        SDL's mouse copy of a finger touch (touch=True) is skipped so one tap
-        never counts twice.
-        """
-        if event.type == pygame.FINGERDOWN:
-            surface = pygame.display.get_surface()
-            width, height = surface.get_size() if surface else (0, 0)
-            return event.x * width, event.y * height
-        if (
-            event.type == pygame.MOUSEBUTTONDOWN
-            and getattr(event, "button", 1) == 1
-            and not getattr(event, "touch", False)
-        ):
-            return event.pos
-        return None
-
-    @staticmethod
-    def _blit_centered(
-        screen: pygame.Surface, surface: pygame.Surface, center: tuple[int, int]
-    ) -> None:
-        screen.blit(surface, surface.get_rect(center=center))

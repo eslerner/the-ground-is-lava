@@ -10,6 +10,7 @@ class Colors(StrEnum):
     RED = "red"
     ORANGE = "orange"
     WHITE = "white"
+    GREY = "gray45"
 
 
 class Direction(IntEnum):
@@ -61,12 +62,91 @@ class PointerPhase(StrEnum):
     RELEASE = "release"
 
 
+class PlayerMode(IntEnum):
+    """How many people play: alone, or a two-player race over the network."""
+
+    SOLO = 1
+    DUO = 2
+
+
+class LobbyRole(StrEnum):
+    """This player's place in a two-player lobby, as the web page reports it."""
+
+    NONE = "none"
+    HOST = "host"
+    GUEST = "guest"
+
+
+class LobbyPhase(StrEnum):
+    """Where the two-player lobby is, as the web page reports it.
+
+    UNAVAILABLE: no web page (desktop run), so two players can't connect.
+    IDLE: not in a lobby.
+    CONNECTING: making a join code, or joining someone else's.
+    WAITING: hosting with a join code, but nobody has joined yet.
+    READY: both players are in and nobody is mid-race: START is allowed.
+    RACING: a race is on and someone is still playing it.
+    ERROR: the connection failed or was lost.
+    """
+
+    UNAVAILABLE = "unavailable"
+    IDLE = "idle"
+    CONNECTING = "connecting"
+    WAITING = "waiting"
+    READY = "ready"
+    RACING = "racing"
+    ERROR = "error"
+
+
+class RaceOutcome(StrEnum):
+    """How a finished two-player race went for this player."""
+
+    WON = "won"
+    LOST = "lost"
+    TIED = "tied"
+
+
+class InviteStatus(StrEnum):
+    """What happened to the last request to copy the invite link."""
+
+    NONE = "none"
+    COPIED = "copied"
+    FAILED = "failed"
+
+
+class LobbyButton(IntEnum):
+    """The two-player buttons under the lobby status line, left to right."""
+
+    START = 0
+    JOIN = 1
+    COPY = 2
+
+
+class PageMessageType(StrEnum):
+    """Kinds of message the game posts to the web page around it."""
+
+    GAME_OVER = "GAME_OVER"
+    PLAYER_MODE = "PLAYER_MODE"
+    START_REQUEST = "START_REQUEST"
+    PROGRESS = "PROGRESS"
+    POSE = "POSE"
+    JOIN = "JOIN"
+    COPY_INVITE = "COPY_INVITE"
+
+
+class PageStorageKey(StrEnum):
+    """sessionStorage keys the web page writes for the game to read."""
+
+    LOBBY = "the_ground_is_lava_lobby"
+
+
 class StateKeys(StrEnum):
     """Named states."""
 
     RUNNING = "running"
     DT = "dt"
     DIFFICULTY = "difficulty"
+    PLAYER_MODE = "player_mode"
     PLAYER_POS = "player_pos"
     JUMP_Z = "jump_z"
     JUMP_VEL = "jump_vel"

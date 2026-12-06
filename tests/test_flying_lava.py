@@ -18,7 +18,7 @@ from entities.lava import Lava, LavaLane
 from entities.player import Player
 from main import Scene, draw, new_game_state, update
 from ui.background import Background
-from ui.difficulty_menu import DifficultyMenu
+from ui.start_screen import StartScreen
 
 
 def _held_keys(*held: int) -> defaultdict:
@@ -407,7 +407,7 @@ def test_flyers_are_drawn_in_front_of_the_player(config):
     state["phase"] = "PLAYING"
     screen = pygame.display.get_surface()
 
-    scene = Scene(Background(screen.get_size(), 360), DifficultyMenu())
+    scene = Scene(Background(screen.get_size(), 360), StartScreen())
     draw(screen, state, player, [flyer_lane, *ground], scene)
     point = (flyer.rect.centerx, flyer.rect.bottom - 3)  # body, over the head
     expected = flyer.anim.get_current_frame().get_at(

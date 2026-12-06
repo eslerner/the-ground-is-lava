@@ -5,6 +5,7 @@ import pygame
 from config.configs import PlayerConfig
 from controls.device_utils import is_touch_event
 from controls.touch_controls import TouchControls
+from entities.pose import PlayerPose
 from entities.states import AnimationState, HurtState, JumpState
 from ui.hud import HeadsUpDisplay
 
@@ -34,6 +35,22 @@ class Player:
     def is_crouching(self) -> bool:
         """True while ducking (desktop only, and never mid-jump)."""
         return self.anim.is_crouching
+
+    @property
+    def ground_y(self) -> float:
+        """The y of the player's feet when standing on the ground."""
+        return self.config.spawn_pos.y + self.config.radius
+
+    def pose(self) -> PlayerPose:
+        """Where the player is and how they look right now."""
+        return PlayerPose(
+            x=round(self.pos.x, 1),
+            z=round(self.jump.z, 1),
+            crouching=self.anim.is_crouching,
+            facing_right=self.anim.facing_right,
+            frame=self.anim.frame_index,
+            visible=not self.hurt_state.is_hurt or self.hurt_state.flash_visible,
+        )
 
     def hitbox(self) -> pygame.Rect:
         """The area lava must touch to hit the player.
@@ -115,16 +132,11 @@ class Player:
 
     def draw(self, screen):
         """Draw the player, hiding intermittently if hurt to create a flash effect."""
-        if self.hurt_state.is_hurt and not self.hurt_state.flash_visible:
+        pose = self.pose()
+        if not pose.visible:
             return
-
-        draw_pos = self.pos.copy()
-        draw_pos.y -= self.jump.z
-
         frame = self.anim.get_current_frame()
-        foot_y = int(draw_pos.y + self.config.radius)
-        rect = frame.get_rect(midbottom=(int(draw_pos.x), foot_y))
-        screen.blit(frame, rect)
+        screen.blit(frame, pose.rect(frame, self.ground_y))
 
     def draw_hud(self, screen):
         """Delegate HUD rendering to HeadsUpDisplay."""

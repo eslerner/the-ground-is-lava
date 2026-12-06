@@ -7,7 +7,7 @@ from pathlib import Path
 import pygame
 from pygame import Vector2
 
-from config.data_structs import Difficulty
+from config.data_structs import Difficulty, RaceOutcome
 
 
 def load_config(filepath=None) -> dict:
@@ -211,49 +211,211 @@ class HudConfig:
 
 @dataclass(frozen=True)
 class MenuText:
-    """Words shown on the difficulty menu."""
+    """Words shown on the start menu."""
 
     title: str = "SELECT A DIFFICULTY:"
-    desktop_hint: str = "Arrows or A/D, then SPACE  -  or press 1, 2, 3  -  or click"
+    desktop_hint: str = "Arrows or A/D + SPACE, 1-3, or click  -  TAB: 1 or 2 players"
     mobile_hint: str = "Tap a difficulty to start"
     desktop_controls: str = (
         "A/D to move  -  W to jump  -  S to crouch under flying lava"
     )
+    mode_labels: tuple[str, str] = ("1 PLAYER", "2 PLAYERS")
+
+
+@dataclass(frozen=True)
+class LobbyText:
+    """Status lines shown under the difficulties in two-player mode."""
+
+    join_code: str = "JOIN CODE: {code}"
+    unavailable: str = "2 players needs the web version of the game"
+    connecting: str = "Connecting..."
+    waiting: str = "Waiting for the other player"
+    ready: str = "Both players are here: press START"
+    racing: str = "Waiting for the other player to finish their run"
+    error: str = "No connection: switch to 1 PLAYER and back to retry"
+
+
+@dataclass(frozen=True)
+class LobbyButtonText:
+    """Labels of the two-player buttons under the lobby status line."""
+
+    start: str = "START"
+    join: str = "JOIN A GAME"
+    copy: str = "COPY LINK"
+    copied: str = "LINK COPIED!"
+    copy_failed: str = "COPY FAILED"
+
+
+@dataclass(frozen=True)
+class ButtonRowStyle:
+    """Size, spacing, vertical position and look of one row of menu buttons."""
+
+    button_size: tuple[int, int]
+    gap: int
+    center_y: int
+    font_size: int
+    highlight_color: tuple[int, int, int] = (255, 120, 30)
+    border_radius: int = 14
+    border_width: int = 4
 
 
 @dataclass(frozen=True)
 class MenuLayout:
-    """Where the difficulty menu draws, on a 1280x720 screen.
+    """Where the start menu draws, on a 1280x720 screen.
 
-    Everything sits on the dark upper half (the ground starts at y=360).
+    Everything sits on the dark upper half (the ground starts at y=360). In
+    two-player mode the lobby status and START button replace the hint lines.
     """
 
-    button_size: tuple[int, int] = (260, 90)
-    button_gap: int = 40
-    title_y: int = 105
-    buttons_y: int = 205
-    hint_y: int = 285
-    controls_y: int = 325
-    highlight_color: tuple[int, int, int] = (255, 120, 30)
+    modes: ButtonRowStyle = field(
+        default_factory=lambda: ButtonRowStyle((220, 50), 24, 48, 28)
+    )
+    difficulties: ButtonRowStyle = field(
+        default_factory=lambda: ButtonRowStyle((240, 76), 40, 180, 36)
+    )
+    lobby_buttons: ButtonRowStyle = field(
+        default_factory=lambda: ButtonRowStyle((230, 54), 24, 312, 28)
+    )
+    title_y: int = 112
+    hint_y: int = 262
+    controls_y: int = 302
+    status_y: int = 258
+
+    @property
+    def highlight_color(self) -> tuple[int, int, int]:
+        """Fill colour of the selected difficulty."""
+        return self.difficulties.highlight_color
 
 
 @dataclass(frozen=True)
 class MenuKeys:
-    """Keyboard bindings for the difficulty menu."""
+    """Keyboard bindings for the start menu."""
 
     previous: tuple[int, ...] = (pygame.K_LEFT, pygame.K_UP, pygame.K_a, pygame.K_w)
     next: tuple[int, ...] = (pygame.K_RIGHT, pygame.K_DOWN, pygame.K_d, pygame.K_s)
     confirm: tuple[int, ...] = (pygame.K_SPACE, pygame.K_RETURN, pygame.K_KP_ENTER)
     choose: tuple[int, ...] = (pygame.K_1, pygame.K_2, pygame.K_3)
+    toggle_mode: tuple[int, ...] = (pygame.K_TAB,)
+    join: tuple[int, ...] = (pygame.K_j,)
+
+
+@dataclass(frozen=True)
+class JoinCode:
+    """What a join code looks like. Must match web/src/multiplayer/joinCode.ts."""
+
+    alphabet: str = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
+    length: int = 6
+
+
+@dataclass(frozen=True)
+class JoinPadText:
+    """Words on the join-code pad."""
+
+    title: str = "ENTER YOUR FRIEND'S JOIN CODE"
+    empty_slot: str = "_"
+    delete: str = "DEL"
+    join: str = "JOIN"
+    cancel: str = "CANCEL"
+
+
+@dataclass(frozen=True)
+class JoinPadLayout:
+    """Where the join-code pad draws: a dimmed overlay over the whole screen.
+
+    keys is the first row of character keys; each next row is row_step lower.
+    """
+
+    title_y: int = 110
+    code_y: int = 185
+    keys: ButtonRowStyle = field(
+        default_factory=lambda: ButtonRowStyle((66, 56), 10, 270, 26)
+    )
+    row_step: int = 68
+    keys_per_row: int = 8
+    actions: ButtonRowStyle = field(
+        default_factory=lambda: ButtonRowStyle((220, 60), 40, 560, 32)
+    )
+    overlay_alpha: int = 225
+
+
+@dataclass(frozen=True)
+class JoinPadKeys:
+    """Keyboard bindings for the join-code pad (characters are typed directly)."""
+
+    delete: tuple[int, ...] = (pygame.K_BACKSPACE, pygame.K_DELETE)
+    submit: tuple[int, ...] = (pygame.K_RETURN, pygame.K_KP_ENTER)
+    cancel: tuple[int, ...] = (pygame.K_ESCAPE,)
+
+
+@dataclass(frozen=True)
+class JoinPadConfig:
+    """The join-code pad: the code's format, its words, layout and keys."""
+
+    code: JoinCode = field(default_factory=JoinCode)
+    text: JoinPadText = field(default_factory=JoinPadText)
+    layout: JoinPadLayout = field(default_factory=JoinPadLayout)
+    keys: JoinPadKeys = field(default_factory=JoinPadKeys)
 
 
 @dataclass(frozen=True)
 class MenuConfig:
-    """Everything the difficulty menu needs: its text, layout and keys."""
+    """Everything the start menu needs: its text, layout and keys."""
 
     text: MenuText = field(default_factory=MenuText)
+    lobby: LobbyText = field(default_factory=LobbyText)
+    lobby_buttons: LobbyButtonText = field(default_factory=LobbyButtonText)
     layout: MenuLayout = field(default_factory=MenuLayout)
     keys: MenuKeys = field(default_factory=MenuKeys)
+    join_pad: JoinPadConfig = field(default_factory=JoinPadConfig)
+
+
+@dataclass(frozen=True)
+class RivalText:
+    """Words for the other player's progress during a race."""
+
+    waiting: str = "RIVAL: getting ready"
+    playing: str = "RIVAL: {score}  -  LIVES: {lives}"
+    finished: str = "RIVAL: out at {score}"
+    left: str = "RIVAL: left the game"
+
+
+@dataclass(frozen=True)
+class RaceResultText:
+    """Words for how a race ended for this player."""
+
+    pending: str = "Waiting for your rival to finish..."
+    won: str = "YOU WIN!"
+    lost: str = "YOU LOSE"
+    tied: str = "IT'S A TIE!"
+
+    def outcome(self, outcome: RaceOutcome) -> str:
+        """The headline for a race outcome (fields are named after the outcomes)."""
+        return getattr(self, outcome.value)
+
+
+@dataclass(frozen=True)
+class GhostConfig:
+    """How the other player's runner (their "ghost") looks in your arena.
+
+    follow_rate is how quickly the ghost glides to each new position it hears
+    about (per second), so a few updates a second still look smooth.
+    """
+
+    tint: tuple[int, int, int] = (110, 180, 255)
+    alpha: int = 150
+    follow_rate: float = 18.0
+
+
+@dataclass(frozen=True)
+class RivalConfig:
+    """Where and how the rival's status and the race result are drawn."""
+
+    text: RivalText = field(default_factory=RivalText)
+    result: RaceResultText = field(default_factory=RaceResultText)
+    status_topright: tuple[int, int] = (30, 60)
+    result_offset_y: int = 30
+    status_font_size: int = 26
+    result_font_size: int = 44
 
 
 @dataclass(frozen=True)
@@ -301,6 +463,6 @@ class BackgroundConfig:
     pixel_scale: int = 4
     seed: int = 11
     crater_count: int = 12
-    text_area: tuple[int, int, int, int] = (200, 80, 880, 265)
+    text_area: tuple[int, int, int, int] = (180, 16, 920, 334)
     sky: SkyPalette = field(default_factory=SkyPalette)
     ground: GroundPalette = field(default_factory=GroundPalette)

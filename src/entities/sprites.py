@@ -44,6 +44,15 @@ class PlayerSprites:
             crouch_left=crouch_left,
         )
 
+    def frame(
+        self, *, crouching: bool, facing_right: bool, index: int
+    ) -> pygame.Surface:
+        """The surface for a crouch or walk frame, facing either way."""
+        if crouching:
+            return self.crouch_right if facing_right else self.crouch_left
+        frames = self.walk_right if facing_right else self.walk_left
+        return frames[index % len(frames)]
+
 
 def tint_surface(
     surface: pygame.Surface, tint: tuple[int, int, int] | None

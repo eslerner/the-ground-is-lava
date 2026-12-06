@@ -13,6 +13,7 @@ from controls.event_handler import handle_events
 from entities.lava import LavaLane, create_lanes
 from entities.player import Player
 from ui.difficulty_menu import DifficultyMenu
+from ui.start_screen import StartScreen
 
 
 def _held_keys(*held: int) -> defaultdict:
@@ -44,7 +45,7 @@ def _post_and_handle(
     pygame.event.clear()
     for event in events:
         pygame.event.post(event)
-    handle_events(state, player, lanes, DifficultyMenu())
+    handle_events(state, player, lanes, StartScreen())
 
 
 def _button_center(difficulty: Difficulty) -> tuple[int, int]:

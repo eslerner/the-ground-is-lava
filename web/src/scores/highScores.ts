@@ -2,6 +2,7 @@
 // competes with a HARD one. Pure functions over a small storage interface, so
 // they run (and are tested) without a browser.
 
+import { decodeMessage } from '../browser/messages.ts';
 import type { NameChecker } from './playerNames.ts';
 
 /** What saving and loading names needs from a NameChecker. */
@@ -76,17 +77,10 @@ export function loadHighScores(storage: ScoreStorage): HighScores {
 
 /** Read a GAME_OVER message from the game, or null for anything else. */
 export function parseGameOver(data: unknown): GameResult | null {
-  let message = data;
-  if (typeof message === 'string') {
-    try {
-      message = JSON.parse(message);
-    } catch {
-      return null;
-    }
-  }
-  if (typeof message !== 'object' || message === null) return null;
+  const message = decodeMessage(data);
+  if (message === null) return null;
 
-  const { type, score, difficulty } = message as Record<string, unknown>;
+  const { type, score, difficulty } = message;
   if (type !== 'GAME_OVER' || typeof score !== 'number' || !isDifficulty(difficulty)) {
     return null;
   }

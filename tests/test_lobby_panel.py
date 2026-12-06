@@ -1,0 +1,83 @@
+"""Unit tests for the lobby status line and START button."""
+
+import pytest
+
+from config.configs import LobbyText
+from config.data_structs import InviteStatus, LobbyButton, LobbyPhase, LobbyRole
+from network.lobby import Lobby
+from ui.lobby_panel import LobbyPanel
+
+TEXT = LobbyText()
+
+
+@pytest.fixture(name="panel")
+def fixture_panel(config) -> LobbyPanel:
+    """A lobby panel with the default text."""
+    del config  # only needed to start pygame
+    return LobbyPanel()
+
+
+@pytest.mark.parametrize(
+    ("phase", "expected"),
+    [
+        (LobbyPhase.UNAVAILABLE, TEXT.unavailable),
+        (LobbyPhase.IDLE, TEXT.connecting),
+        (LobbyPhase.CONNECTING, TEXT.connecting),
+        (LobbyPhase.WAITING, TEXT.waiting),
+        (LobbyPhase.READY, TEXT.ready),
+        (LobbyPhase.RACING, TEXT.racing),
+        (LobbyPhase.ERROR, TEXT.error),
+    ],
+)
+def test_status_line_for_each_phase(panel, phase, expected):
+    """Every lobby phase has its own message."""
+    assert panel.status_text(Lobby(phase=phase)) == expected
+
+
+def test_host_sees_the_join_code_and_the_wait(panel):
+    """The host gets the code to share alongside the waiting message."""
+    lobby = Lobby(role=LobbyRole.HOST, phase=LobbyPhase.WAITING, code="ABC234")
+    assert panel.status_text(lobby) == (
+        "JOIN CODE: ABC234  -  Waiting for the other player"
+    )
+
+
+def test_guest_never_shows_a_join_code(panel):
+    """Only the host shares a code; a joined guest just sees the status."""
+    lobby = Lobby(role=LobbyRole.GUEST, phase=LobbyPhase.READY, code="ABC234")
+    assert panel.status_text(lobby) == TEXT.ready
+
+
+def test_buttons_follow_the_lobby(panel):
+    """START needs both players; COPY LINK needs a code to share."""
+    assert panel.disabled(Lobby(phase=LobbyPhase.WAITING)) == {
+        LobbyButton.START,
+        LobbyButton.COPY,
+    }
+    host = Lobby(role=LobbyRole.HOST, phase=LobbyPhase.READY, code="ABC234")
+    assert panel.disabled(host) == set()
+
+
+def test_button_at_finds_only_working_buttons(panel):
+    """A press on a disabled button, or on no button, is nothing."""
+    rects = panel.buttons.rects(1280)
+    waiting = Lobby(phase=LobbyPhase.WAITING)
+    assert panel.button_at(rects[0].center, 1280, waiting) is None
+    assert panel.button_at(rects[1].center, 1280, waiting) is LobbyButton.JOIN
+    assert panel.button_at((5, 5), 1280, waiting) is None
+    ready = Lobby(role=LobbyRole.HOST, phase=LobbyPhase.READY, code="ABC234")
+    assert panel.button_at(rects[0].center, 1280, ready) is LobbyButton.START
+    assert panel.button_at(rects[2].center, 1280, ready) is LobbyButton.COPY
+
+
+@pytest.mark.parametrize(
+    ("invite", "label"),
+    [
+        (InviteStatus.NONE, "COPY LINK"),
+        (InviteStatus.COPIED, "LINK COPIED!"),
+        (InviteStatus.FAILED, "COPY FAILED"),
+    ],
+)
+def test_copy_button_reports_how_copying_went(panel, invite, label):
+    """The COPY LINK button turns into the copy's result."""
+    assert panel.copy_label(Lobby(invite=invite)) == label

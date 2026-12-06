@@ -1,6 +1,7 @@
 """Unit tests for mobile/desktop device detection and tap handling."""
 
 import os
+import sys
 from enum import StrEnum
 from types import SimpleNamespace
 
@@ -8,7 +9,17 @@ from types import SimpleNamespace
 os.environ["SDL_VIDEODRIVER"] = "dummy"
 
 
-from controls.device_utils import is_mobile_user_agent, is_phone_device
+import pygame
+import pytest
+
+from controls.device_utils import (
+    browser_window,
+    is_mobile_user_agent,
+    is_phone_device,
+    press_position,
+    screen_width,
+)
+from tests.events import click, key
 
 
 class UserAgent(StrEnum):
@@ -93,3 +104,45 @@ def test_bad_browser_values_do_not_crash():
     """Missing navigator or non-numeric touch points fall back to desktop."""
     assert not is_phone_device(SimpleNamespace())
     assert not is_phone_device(_fake_window(UserAgent.WINDOWS, max_touch_points="oops"))
+
+
+# --- Browser window and press positions -----------------------------------------
+
+
+def test_browser_window_is_none_on_desktop():
+    """Outside pygbag there is no browser window."""
+    assert browser_window() is None
+
+
+def test_browser_window_comes_from_pygbag(monkeypatch):
+    """Inside pygbag, the window is its platform module's window."""
+    window = object()
+    monkeypatch.setattr(sys, "platform", "emscripten")
+    monkeypatch.setitem(sys.modules, "platform", SimpleNamespace(window=window))
+    assert browser_window() is window
+    monkeypatch.setitem(sys.modules, "platform", SimpleNamespace())
+    assert browser_window() is None
+
+
+@pytest.mark.usefixtures("config")
+def test_finger_press_is_scaled_to_the_screen():
+    """Finger positions arrive as 0-1 fractions of the screen."""
+    event = pygame.event.Event(pygame.FINGERDOWN, x=0.5, y=0.25, finger_id=0)
+    assert press_position(event) == (640.0, 180.0)
+
+
+@pytest.mark.usefixtures("config")
+def test_only_real_left_clicks_count():
+    """Right clicks and SDL's mouse copy of a tap are not presses."""
+    assert press_position(click((10, 20))) == (10, 20)
+    assert press_position(click((10, 20), button=3)) is None
+    assert press_position(click((10, 20), touch=True)) is None
+    assert press_position(key(pygame.K_a)) is None
+
+
+@pytest.mark.usefixtures("config")
+def test_screen_width(monkeypatch):
+    """The display's width, or 0 before there is a display."""
+    assert screen_width() == 1280
+    monkeypatch.setattr(pygame.display, "get_surface", lambda: None)
+    assert screen_width() == 0

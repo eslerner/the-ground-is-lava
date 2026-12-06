@@ -1,6 +1,5 @@
 """Unit tests for difficulty settings and the difficulty selection menu."""
 
-import json
 import os
 import random
 
@@ -11,14 +10,23 @@ import pytest
 os.environ["SDL_VIDEODRIVER"] = "dummy"
 
 import main
-from config.configs import LavaConfig, MenuConfig, MenuKeys, MenuLayout
+from config.configs import (
+    ButtonRowStyle,
+    LavaConfig,
+    MenuConfig,
+    MenuKeys,
+    MenuLayout,
+)
 from config.data_structs import Difficulty, StateKeys
 from controls.event_handler import handle_events, is_menu_open
 from entities.lava import create_lanes
 from entities.player import Player
-from main import Scene, draw, game_over_message, new_game_state
+from main import Scene, draw, new_game_state
+from network.match import TwoPlayerMatch
+from network.page_bridge import PageBridge
 from ui.background import Background
 from ui.difficulty_menu import DifficultyMenu
+from ui.start_screen import StartScreen
 
 
 def _presets(config: dict) -> list[LavaConfig]:
@@ -45,7 +53,7 @@ def _game(config: dict, *, is_mobile: bool = False):
     """A player, lanes, menu and state as main.init() would create them."""
     player = Player(640.0, 478.0, config, is_mobile=is_mobile)
     lanes = create_lanes(1280, 514.0, config, random.Random(0))
-    return player, lanes, DifficultyMenu(), new_game_state()
+    return player, lanes, StartScreen(), new_game_state()
 
 
 def _send(state, player, lanes, menu, *events) -> None:
@@ -314,7 +322,7 @@ def test_menu_is_drawn_only_on_menu_screens(config):
     """main.draw shows the menu at the start, and hides it during play."""
     player, lanes, menu, state = _game(config)
     screen = pygame.display.get_surface()
-    point = _button_rect(menu, Difficulty.MID)
+    point = _button_rect(menu.difficulty_menu, Difficulty.MID)
     point = (point.x + 12, point.centery)
     scene = Scene(Background(screen.get_size(), 360), menu)
 
@@ -330,10 +338,12 @@ def test_menu_is_drawn_only_on_menu_screens(config):
 
 
 @pytest.mark.parametrize("difficulty", list(Difficulty))
-def test_game_over_message_names_the_difficulty(difficulty):
+def test_game_over_message_names_the_difficulty(page, difficulty):
     """The React page gets the score and the difficulty it was earned on."""
-    message = json.loads(game_over_message(42, difficulty))
-    assert message == {"type": "GAME_OVER", "score": 42, "difficulty": difficulty.value}
+    PageBridge(page).report_game_over(42, difficulty)
+    assert page.posted == [
+        {"type": "GAME_OVER", "score": 42, "difficulty": difficulty.value}
+    ]
 
 
 def test_chosen_difficulty_is_remembered_for_the_game(config):
@@ -351,12 +361,9 @@ def test_chosen_difficulty_is_remembered_for_the_game(config):
         (pygame.K_3, Difficulty.HARD),
     ],
 )
-def test_final_score_is_sent_with_its_difficulty(config, monkeypatch, key, expected):
+def test_final_score_is_sent_with_its_difficulty(config, page, key, expected):
     """Losing the last life reports the score together with the difficulty played."""
-    sent = []
-    monkeypatch.setattr(
-        main, "send_score_to_react", lambda score, d: sent.append((score, d))
-    )
+    match = TwoPlayerMatch(PageBridge(page), random.Random(0))
     player, lanes, menu, state = _game(config)
     _send(state, player, lanes, menu, _key(key))
 
@@ -365,10 +372,12 @@ def test_final_score_is_sent_with_its_difficulty(config, monkeypatch, key, expec
     lava = lanes[0].spawn()
     lava.x = player.pos.x - lava.rect.width / 2
     lava.rect.x = int(lava.x)
-    main.update(state, player, lanes, 1280.0)
+    main.update(state, player, lanes, 1280.0, match)
 
     assert state["phase"] == "GAME_OVER"
-    assert sent == [(17, expected)]
+    assert page.posted == [
+        {"type": "GAME_OVER", "score": 17, "difficulty": expected.value}
+    ], "A 1 player game sends no race progress, only its final score"
 
 
 def test_new_game_opens_on_the_menu_at_mid():
@@ -404,7 +413,7 @@ def test_menu_ignores_choose_keys_beyond_the_options():
 @pytest.mark.usefixtures("config")
 def test_menu_uses_injected_layout():
     """Button size, gap and position come from the layout config."""
-    layout = MenuLayout(button_size=(100, 50), button_gap=10, buttons_y=600)
+    layout = MenuLayout(difficulties=ButtonRowStyle((100, 50), 10, 600, 36))
     rects = DifficultyMenu(MenuConfig(layout=layout)).button_rects((1280, 720))
     assert [r.size for r in rects] == [(100, 50)] * 3
     assert rects[1].left - rects[0].right == 10
