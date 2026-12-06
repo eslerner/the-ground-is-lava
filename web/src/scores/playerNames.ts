@@ -6,7 +6,8 @@
 //     Words" (CC BY 4.0, github.com/LDNOOBW), English plus other languages
 //   - badwords-list: the list behind the bad-words package (MIT)
 //   - human-names: popular first names, so real names that a list has as
-//     slang ("Peter", "Fanny", "Christina") are still allowed (MIT)
+//     slang ("Peter", "Fanny", "Christina") are still allowed (MIT), unless
+//     every English word list agrees the name is profane ("Dick")
 //   - cuss: English, Spanish, French, Italian and Portuguese words rated by
 //     how surely they are profane (MIT, github.com/words/cuss); words rated
 //     0 ("butt", "hell") are usually innocent and are left out
@@ -52,14 +53,14 @@ export class NameChecker {
   private readonly anywhere: TermTrie;
   private readonly phrases: TermTrie;
   private readonly insults: InsultGrammar;
-  private readonly firstNames: Set<string>;
+  private readonly exemptFirstNames: Set<string>;
 
   constructor() {
     const terms = blockedTerms();
     this.anywhere = new TermTrie(terms.anywhere);
     this.phrases = new TermTrie(terms.phrases);
     this.insults = new InsultGrammar(terms.words);
-    this.firstNames = knownFirstNames();
+    this.exemptFirstNames = firstNamesExemptFromWordLists();
   }
 
   /** Check a name typed by the player: the tidied name, or why it was refused. */
@@ -83,7 +84,7 @@ export class NameChecker {
     // Each part of the name. A real first name ("Peter", "Christina") or a
     // known-innocent word on its own is set aside, even where a word list
     // has it as slang.
-    const setAside = (word: string) => innocent(word) || this.firstNames.has(word);
+    const setAside = (word: string) => innocent(word) || this.exemptFirstNames.has(word);
     const partBlocked = readings(name, setAside).some(
       (reading) =>
         this.phrases.foundIn(reading.replace(/ /g, '')) ||
@@ -93,7 +94,7 @@ export class NameChecker {
     // insult ("Big Dick", "DickFace") still counts, unless it is just the name.
     const wholeBlocked = readings(name, innocent).some((reading) => {
       const joined = reading.replace(/ /g, '');
-      return !this.firstNames.has(joined) && this.insults.matches(joined);
+      return !this.exemptFirstNames.has(joined) && this.insults.matches(joined);
     });
     return partBlocked || wholeBlocked;
   }
@@ -189,6 +190,26 @@ function knownFirstNames(): Set<string> {
   return new Set(all.flatMap((name) => plainLowercase(name).split(/[^a-z]+/).filter(Boolean)));
 }
 
+/**
+ * First names that are let through even where a word list has them as
+ * slang ("Peter", "Fanny", "Randy"): every popular first name except those
+ * that all the English word lists agree are profane ("Dick"). One list
+ * flagging a name is weak evidence; all of them agreeing is not.
+ */
+export function firstNamesExemptFromWordLists(): Set<string> {
+  const unmistakable = wordsEveryEnglishListBlocks();
+  return new Set([...knownFirstNames()].filter((name) => !unmistakable.has(name)));
+}
+
+/** Single words that every English word-list package lists as profane. */
+export function wordsEveryEnglishListBlocks(): Set<string> {
+  const lists: string[][] = [badwordsList, naughtyWords.en ?? [], surelyProfaneCussWords(cuss)];
+  const [first, ...others] = lists.map(
+    (list) => new Set(list.map((word: string) => plainLowercase(word))),
+  );
+  return new Set([...first].filter((word) => others.every((list) => list.has(word))));
+}
+
 /** Library terms, sorted by how they are matched. */
 type BlockedTerms = { anywhere: string[]; words: string[]; phrases: string[] };
 
@@ -214,11 +235,7 @@ export function blockedTerms(): BlockedTerms {
 
 /** Every entry from the word-list packages. */
 function libraryWords(): string[] {
-  const rated = [cuss, cussEs, cussFr, cussIt, cussPt].flatMap((ratings) =>
-    Object.entries(ratings)
-      .filter(([, sureness]) => sureness >= minCussSureness())
-      .map(([word]) => word),
-  );
+  const rated = [cuss, cussEs, cussFr, cussIt, cussPt].flatMap(surelyProfaneCussWords);
   const naughty = wordListLanguages().flatMap((lang) => naughtyWords[lang] ?? []);
   return [...badwordsList, ...naughty, ...rated];
 }
@@ -226,6 +243,13 @@ function libraryWords(): string[] {
 /** cuss rates words 0 (often innocent) to 2 (surely profane). */
 function minCussSureness(): number {
   return 1;
+}
+
+/** The words in one cuss language's ratings that are sure enough to block. */
+function surelyProfaneCussWords(ratings: Record<string, number>): string[] {
+  return Object.entries(ratings)
+    .filter(([, sureness]) => sureness >= minCussSureness())
+    .map(([word]) => word);
 }
 
 /**

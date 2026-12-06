@@ -5,10 +5,12 @@ import humanNames from 'human-names';
 
 import {
   blockedTerms,
+  firstNamesExemptFromWordLists,
   inappropriateNameError,
   NameChecker,
   nameLength,
   tidyName,
+  wordsEveryEnglishListBlocks,
 } from './playerNames.ts';
 
 describe('tidyName', () => {
@@ -146,12 +148,30 @@ describe('NameChecker.isInappropriate', () => {
   });
 
   it('allows a first name that a word list has as slang, but not in an insult', () => {
-    for (const name of ['Peter', 'Dick', 'Fanny', 'Randy', 'Willie', 'Christina', 'Jesús', 'Peter Pan']) {
+    for (const name of ['Peter', 'Fanny', 'Randy', 'Willie', 'Christina', 'Jesús', 'Peter Pan']) {
       assert.equal(checker.isInappropriate(name), false, name);
     }
     for (const name of ['Big Dick', 'DickFace', 'dickhead', 'Christina Fuck', 'Willie Wanker']) {
       assert.equal(checker.isInappropriate(name), true, name);
     }
+  });
+
+  it('blocks a first name that every English word list agrees is profane', () => {
+    for (const name of ['dick', 'Dick', 'DICK', 'D i c k', 'd1ck', 'Dïck', 'diiick', 'Dick Smith']) {
+      assert.equal(checker.isInappropriate(name), true, name);
+    }
+    assert.deepEqual(checker.check('dick'), { ok: false, error: inappropriateNameError() });
+  });
+
+  it('only exempts first names that some word list does not flag', () => {
+    const unmistakable = wordsEveryEnglishListBlocks();
+    assert.ok(unmistakable.has('dick'), 'All the English lists flag it');
+    for (const name of ['peter', 'fanny', 'randy', 'willie']) {
+      assert.ok(!unmistakable.has(name), `${name} is only flagged by some lists`);
+    }
+    const exempt = firstNamesExemptFromWordLists();
+    assert.ok(!exempt.has('dick'));
+    assert.ok(exempt.has('peter') && exempt.has('richard'));
   });
 
   it('allows every popular first name in English, Italian, French, German, Spanish and Dutch', () => {
@@ -164,10 +184,9 @@ describe('NameChecker.isInappropriate', () => {
       ...humanNames.allNl,
     ];
     assert.ok(names.length > 4000);
-    assert.deepEqual(
-      names.filter((name) => checker.isInappropriate(name)),
-      [],
-    );
+    // Except a name every English word list agrees is profane.
+    const blocked = new Set(names.filter((name) => checker.isInappropriate(name)));
+    assert.deepEqual([...blocked], ['Dick']);
   });
 
   it('takes its words from the word-list packages', () => {
