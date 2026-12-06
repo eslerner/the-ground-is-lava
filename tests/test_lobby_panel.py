@@ -1,5 +1,6 @@
-"""Unit tests for the lobby status line and START button."""
+"""Unit tests for the lobby status line and READY UP button."""
 
+import pygame
 import pytest
 
 from config.configs import LobbyText
@@ -24,7 +25,9 @@ def fixture_panel(config) -> LobbyPanel:
         (LobbyPhase.IDLE, TEXT.connecting),
         (LobbyPhase.CONNECTING, TEXT.connecting),
         (LobbyPhase.WAITING, TEXT.waiting),
-        (LobbyPhase.READY, TEXT.ready),
+        (LobbyPhase.READY, TEXT.ready.nobody),
+        (LobbyPhase.YOU_READY, TEXT.ready.you),
+        (LobbyPhase.RIVAL_READY, TEXT.ready.rival),
         (LobbyPhase.RACING, TEXT.racing),
         (LobbyPhase.ERROR, TEXT.error),
     ],
@@ -45,13 +48,13 @@ def test_host_sees_the_join_code_and_the_wait(panel):
 def test_guest_never_shows_a_join_code(panel):
     """Only the host shares a code; a joined guest just sees the status."""
     lobby = Lobby(role=LobbyRole.GUEST, phase=LobbyPhase.READY, code="ABC234")
-    assert panel.status_text(lobby) == TEXT.ready
+    assert panel.status_text(lobby) == TEXT.ready.nobody
 
 
 def test_buttons_follow_the_lobby(panel):
-    """START needs both players; COPY LINK needs a code to share."""
+    """READY UP needs both players; COPY LINK needs a code to share."""
     assert panel.disabled(Lobby(phase=LobbyPhase.WAITING)) == {
-        LobbyButton.START,
+        LobbyButton.READY,
         LobbyButton.COPY,
     }
     host = Lobby(role=LobbyRole.HOST, phase=LobbyPhase.READY, code="ABC234")
@@ -66,7 +69,7 @@ def test_button_at_finds_only_working_buttons(panel):
     assert panel.button_at(rects[1].center, 1280, waiting) is LobbyButton.JOIN
     assert panel.button_at((5, 5), 1280, waiting) is None
     ready = Lobby(role=LobbyRole.HOST, phase=LobbyPhase.READY, code="ABC234")
-    assert panel.button_at(rects[0].center, 1280, ready) is LobbyButton.START
+    assert panel.button_at(rects[0].center, 1280, ready) is LobbyButton.READY
     assert panel.button_at(rects[2].center, 1280, ready) is LobbyButton.COPY
 
 
@@ -81,3 +84,19 @@ def test_button_at_finds_only_working_buttons(panel):
 def test_copy_button_reports_how_copying_went(panel, invite, label):
     """The COPY LINK button turns into the copy's result."""
     assert panel.copy_label(Lobby(invite=invite)) == label
+
+
+@pytest.mark.parametrize(
+    ("phase", "label", "lit"),
+    [
+        (LobbyPhase.READY, "READY UP", False),
+        (LobbyPhase.RIVAL_READY, "READY UP", False),
+        (LobbyPhase.YOU_READY, "READY!", True),
+    ],
+)
+def test_ready_button_shows_whether_you_are_ready(panel, phase, label, lit):
+    """Readying up turns the button into a lit READY! (press again to undo)."""
+    screen = pygame.display.get_surface()
+    panel.draw(screen, Lobby(phase=phase))
+    assert panel.buttons.labels[LobbyButton.READY] == label
+    assert (panel.buttons.selected_index == LobbyButton.READY) == lit

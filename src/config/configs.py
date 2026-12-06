@@ -223,6 +223,18 @@ class MenuText:
 
 
 @dataclass(frozen=True)
+class ReadyText:
+    """Status lines once both players are in the lobby, by who has readied up.
+
+    Both players readying up starts the race, at the host's difficulty.
+    """
+
+    nobody: str = "Both players are here: press READY UP"
+    you: str = "You're ready: waiting for the other player"
+    rival: str = "The other player is ready: press READY UP"
+
+
+@dataclass(frozen=True)
 class LobbyText:
     """Status lines shown under the difficulties in two-player mode."""
 
@@ -230,16 +242,17 @@ class LobbyText:
     unavailable: str = "2 players needs the web version of the game"
     connecting: str = "Connecting..."
     waiting: str = "Waiting for the other player"
-    ready: str = "Both players are here: press START"
     racing: str = "Waiting for the other player to finish their run"
     error: str = "No connection: switch to 1 PLAYER and back to retry"
+    ready: ReadyText = field(default_factory=ReadyText)
 
 
 @dataclass(frozen=True)
 class LobbyButtonText:
     """Labels of the two-player buttons under the lobby status line."""
 
-    start: str = "START"
+    ready_up: str = "READY UP"
+    ready: str = "READY!"
     join: str = "JOIN A GAME"
     copy: str = "COPY LINK"
     copied: str = "LINK COPIED!"

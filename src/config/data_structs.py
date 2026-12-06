@@ -84,7 +84,9 @@ class LobbyPhase(StrEnum):
     IDLE: not in a lobby.
     CONNECTING: making a join code, or joining someone else's.
     WAITING: hosting with a join code, but nobody has joined yet.
-    READY: both players are in and nobody is mid-race: START is allowed.
+    READY: both players are in, nobody is mid-race, and nobody has readied up.
+    YOU_READY: this player has readied up; waiting for the other one.
+    RIVAL_READY: the other player has readied up; waiting for this one.
     RACING: a race is on and someone is still playing it.
     ERROR: the connection failed or was lost.
     """
@@ -94,6 +96,8 @@ class LobbyPhase(StrEnum):
     CONNECTING = "connecting"
     WAITING = "waiting"
     READY = "ready"
+    YOU_READY = "you-ready"
+    RIVAL_READY = "rival-ready"
     RACING = "racing"
     ERROR = "error"
 
@@ -117,7 +121,7 @@ class InviteStatus(StrEnum):
 class LobbyButton(IntEnum):
     """The two-player buttons under the lobby status line, left to right."""
 
-    START = 0
+    READY = 0
     JOIN = 1
     COPY = 2
 
@@ -127,7 +131,7 @@ class PageMessageType(StrEnum):
 
     GAME_OVER = "GAME_OVER"
     PLAYER_MODE = "PLAYER_MODE"
-    START_REQUEST = "START_REQUEST"
+    READY = "READY"
     PROGRESS = "PROGRESS"
     POSE = "POSE"
     JOIN = "JOIN"

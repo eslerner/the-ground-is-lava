@@ -17,14 +17,21 @@ from ui.lobby_panel import LobbyPanel
 
 @dataclass(frozen=True)
 class StartGame:
-    """The player asked to start: alone, or a race for both players."""
+    """The player picked a difficulty for a 1 player game: start it now."""
 
     difficulty: Difficulty
-    mode: PlayerMode
+
+
+@dataclass(frozen=True)
+class ReadyUp:
+    """The player readied up for the next race (or stopped being ready)."""
+
+    ready: bool
+    difficulty: Difficulty
 
     def send(self, match: TwoPlayerMatch) -> None:
-        """Ask the lobby to start a race (1 player games start without it)."""
-        match.request_start(self.difficulty)
+        """Tell the lobby; the race starts once both players are ready."""
+        match.ready_up(self.ready, self.difficulty)
 
 
 @dataclass(frozen=True)
@@ -62,8 +69,10 @@ class StartScreen:
     """Menu shown before each game.
 
     1 player: choosing a difficulty starts the game, as it always has.
-    2 players: choosing a difficulty only selects it; START (or SPACE/ENTER)
-    asks to race, and is only allowed once both players are in the lobby.
+    2 players: choosing a difficulty only selects it. READY UP (or SPACE/ENTER)
+    readies up once both players are in the lobby, and pressing it again
+    un-readies. When both players are ready the race starts, at the host's
+    difficulty.
     JOIN A GAME (or J) opens a pad to enter a friend's code; COPY LINK copies
     an invite link. TAB, or the toggle at the top, switches 1 and 2 players.
     """
@@ -106,7 +115,7 @@ class StartScreen:
 
     def handle_event(
         self, event: pygame.event.Event
-    ) -> StartGame | ChangeMode | JoinGame | CopyInvite | None:
+    ) -> StartGame | ChangeMode | ReadyUp | JoinGame | CopyInvite | None:
         """Route one event; return what the player asked for, if anything."""
         if self.join_pad.is_open:
             code = self.join_pad.handle_event(event)
@@ -127,14 +136,14 @@ class StartScreen:
     def _handle_solo(self, event: pygame.event.Event) -> StartGame | None:
         """1 player: picking a difficulty starts the game."""
         chosen = self.difficulty_menu.handle_event(event)
-        return None if chosen is None else StartGame(chosen, PlayerMode.SOLO)
+        return None if chosen is None else StartGame(chosen)
 
     def _handle_duo(
         self,
         event: pygame.event.Event,
         key: int | None,
         pos: tuple[float, float] | None,
-    ) -> StartGame | CopyInvite | None:
+    ) -> ReadyUp | CopyInvite | None:
         """2 players: difficulties only select; the lobby buttons act."""
         keys = self.config.keys
         button = (
@@ -142,8 +151,9 @@ class StartScreen:
             if pos is None
             else self.lobby_panel.button_at(pos, screen_width(), self.lobby)
         )
-        if button is LobbyButton.START or (key in keys.confirm and self.lobby.ready):
-            return StartGame(self.selected, PlayerMode.DUO)
+        lobby = self.lobby
+        if button is LobbyButton.READY or (key in keys.confirm and lobby.can_ready_up):
+            return ReadyUp(not lobby.me_ready, self.selected)
         if button is LobbyButton.COPY:
             return CopyInvite()
         if button is LobbyButton.JOIN or key in keys.join:

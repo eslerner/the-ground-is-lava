@@ -9,7 +9,7 @@ import type { PlayerPose, RaceOutcome, RaceStart, Rival } from './race.ts';
 
 export type GameMessage =
   | { type: 'PLAYER_MODE'; players: 1 | 2 }
-  | { type: 'START_REQUEST'; difficulty: Difficulty }
+  | { type: 'READY'; ready: boolean; difficulty: Difficulty }
   | { type: 'PROGRESS'; score: number; lives: number }
   | { type: 'POSE'; pose: PlayerPose }
   | { type: 'JOIN'; code: string }
@@ -18,7 +18,7 @@ export type GameMessage =
 
 export type PeerMessage =
   | { kind: 'start'; race: RaceStart }
-  | { kind: 'start-request'; difficulty: Difficulty }
+  | { kind: 'ready'; ready: boolean }
   | { kind: 'progress'; score: number; lives: number }
   | { kind: 'pose'; pose: PlayerPose }
   | { kind: 'finished'; score: number };
@@ -26,7 +26,20 @@ export type PeerMessage =
 export type LobbyRole = 'none' | 'host' | 'guest';
 
 /** Mirrors LobbyPhase in the game's config/data_structs.py. */
-export type LobbyStatus = 'idle' | 'connecting' | 'waiting' | 'ready' | 'racing' | 'error';
+export type LobbyStatus =
+  | 'idle'
+  | 'connecting'
+  | 'waiting'
+  | 'ready'
+  | 'you-ready'
+  | 'rival-ready'
+  | 'racing'
+  | 'error';
+
+/** Both players are in and nobody is mid-race: READY UP works. */
+export function canReadyUp(status: LobbyStatus): boolean {
+  return status === 'ready' || status === 'you-ready' || status === 'rival-ready';
+}
 
 /** Mirrors InviteStatus: how the last copy of the invite link went. */
 export type InviteStatus = 'none' | 'copied' | 'failed';
@@ -40,6 +53,9 @@ export type LobbySnapshot = {
   rival: Rival | null;
   myScore: number | null;
   outcome: RaceOutcome | null;
+  /** Readied up for the next race: this player, and the other one. */
+  meReady: boolean;
+  rivalReady: boolean;
   invite: InviteStatus;
   error: string | null;
 };
@@ -53,6 +69,8 @@ export function idleLobby(): LobbySnapshot {
     rival: null,
     myScore: null,
     outcome: null,
+    meReady: false,
+    rivalReady: false,
     invite: 'none',
     error: null,
   };
@@ -88,7 +106,7 @@ export function parseGameMessage(data: unknown): GameMessage | null {
 
   const message = decodeMessage(data);
   if (message === null) return null;
-  const { type, players, difficulty, score, lives, code } = message;
+  const { type, players, difficulty, score, lives, code, ready } = message;
   if (type === 'PLAYER_MODE' && (players === 1 || players === 2)) {
     return { type, players };
   }
@@ -102,8 +120,8 @@ export function parseGameMessage(data: unknown): GameMessage | null {
   if (type === 'COPY_INVITE') {
     return { type };
   }
-  if (type === 'START_REQUEST' && isDifficulty(difficulty)) {
-    return { type, difficulty };
+  if (type === 'READY' && typeof ready === 'boolean' && isDifficulty(difficulty)) {
+    return { type, ready, difficulty };
   }
   if (type === 'PROGRESS' && isCount(score) && isCount(lives)) {
     return { type, score, lives };
@@ -125,13 +143,13 @@ function parseRace(value: unknown): RaceStart | null {
 export function parsePeerMessage(data: unknown): PeerMessage | null {
   const message = decodeMessage(data);
   if (message === null) return null;
-  const { kind, difficulty, score, lives } = message;
+  const { kind, score, lives, ready } = message;
   if (kind === 'start') {
     const race = parseRace(message.race);
     return race && { kind, race };
   }
-  if (kind === 'start-request' && isDifficulty(difficulty)) {
-    return { kind, difficulty };
+  if (kind === 'ready' && typeof ready === 'boolean') {
+    return { kind, ready };
   }
   if (kind === 'progress' && isCount(score) && isCount(lives)) {
     return { kind, score, lives };

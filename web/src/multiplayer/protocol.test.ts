@@ -1,7 +1,13 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { idleLobby, parseGameMessage, parsePeerMessage, parsePose } from './protocol.ts';
+import {
+  canReadyUp,
+  idleLobby,
+  parseGameMessage,
+  parsePeerMessage,
+  parsePose,
+} from './protocol.ts';
 
 const POSE = { x: 300, z: 12.5, crouching: false, facing_right: true, frame: 2, visible: true };
 
@@ -15,6 +21,8 @@ describe('idleLobby', () => {
       rival: null,
       myScore: null,
       outcome: null,
+      meReady: false,
+      rivalReady: false,
       invite: 'none',
       error: null,
     });
@@ -26,7 +34,8 @@ describe('parseGameMessage', () => {
     const cases = [
       { type: 'PLAYER_MODE', players: 1 },
       { type: 'PLAYER_MODE', players: 2 },
-      { type: 'START_REQUEST', difficulty: 'easy' },
+      { type: 'READY', ready: true, difficulty: 'easy' },
+      { type: 'READY', ready: false, difficulty: 'hard' },
       { type: 'PROGRESS', score: 4, lives: 2 },
       { type: 'POSE', pose: POSE },
       { type: 'JOIN', code: 'ABC234' },
@@ -44,7 +53,8 @@ describe('parseGameMessage', () => {
       'junk',
       null,
       { type: 'PLAYER_MODE', players: 3 },
-      { type: 'START_REQUEST', difficulty: 'insane' },
+      { type: 'READY', ready: true, difficulty: 'insane' },
+      { type: 'READY', ready: 'yes', difficulty: 'easy' },
       { type: 'PROGRESS', score: -1, lives: 2 },
       { type: 'PROGRESS', score: 1.5, lives: 2 },
       { type: 'PROGRESS', score: 1 },
@@ -62,7 +72,8 @@ describe('parsePeerMessage', () => {
   it('reads every message the other player sends', () => {
     const cases = [
       { kind: 'start', race },
-      { kind: 'start-request', difficulty: 'hard' },
+      { kind: 'ready', ready: true },
+      { kind: 'ready', ready: false },
       { kind: 'progress', score: 3, lives: 1 },
       { kind: 'pose', pose: POSE },
       { kind: 'finished', score: 12 },
@@ -80,7 +91,7 @@ describe('parsePeerMessage', () => {
       { kind: 'start', race: { ...race, id: '' } },
       { kind: 'start', race: { ...race, seed: 'x' } },
       { kind: 'start', race: { ...race, difficulty: 'x' } },
-      { kind: 'start-request', difficulty: 7 },
+      { kind: 'ready', ready: 1 },
       { kind: 'progress', score: 3 },
       { kind: 'pose' },
       { kind: 'finished' },
@@ -108,5 +119,22 @@ describe('parsePose', () => {
       { ...POSE, visible: undefined },
     ];
     for (const pose of broken) assert.equal(parsePose(pose), null, JSON.stringify(pose));
+  });
+});
+
+describe('canReadyUp', () => {
+  it('is true only while both players are in and nobody is racing', () => {
+    const statuses = [
+      'idle',
+      'connecting',
+      'waiting',
+      'ready',
+      'you-ready',
+      'rival-ready',
+      'racing',
+      'error',
+    ] as const;
+    const open = statuses.filter(canReadyUp);
+    assert.deepEqual(open, ['ready', 'you-ready', 'rival-ready']);
   });
 });

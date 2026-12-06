@@ -12,7 +12,8 @@ from ui.text import draw_centered_text
 class LobbyPanel:
     """Shows the join code and who is in the lobby, over three buttons.
 
-    START is grey until both players are in. JOIN A GAME is always there.
+    READY UP is grey until both players are in and free; once pressed it
+    reads READY! (press again to un-ready). JOIN A GAME is always there.
     COPY LINK only works for a host, once they have a join code.
     """
 
@@ -20,9 +21,9 @@ class LobbyPanel:
         self.config = config or MenuConfig()
         text = self.config.lobby_buttons
         self.buttons = ButtonRow(
-            [text.start, text.join, text.copy],
+            [text.ready_up, text.join, text.copy],
             self.config.layout.lobby_buttons,
-            selected_index=LobbyButton.START,
+            selected_index=-1,
         )
         self.status_font = pygame.font.SysFont("arial", 28, bold=True)
 
@@ -34,7 +35,9 @@ class LobbyPanel:
             LobbyPhase.IDLE: text.connecting,
             LobbyPhase.CONNECTING: text.connecting,
             LobbyPhase.WAITING: text.waiting,
-            LobbyPhase.READY: text.ready,
+            LobbyPhase.READY: text.ready.nobody,
+            LobbyPhase.YOU_READY: text.ready.you,
+            LobbyPhase.RIVAL_READY: text.ready.rival,
             LobbyPhase.RACING: text.racing,
             LobbyPhase.ERROR: text.error,
         }[lobby.phase]
@@ -45,8 +48,8 @@ class LobbyPanel:
     def disabled(self, lobby: Lobby) -> set[LobbyButton]:
         """Buttons that do nothing in this lobby."""
         off = set()
-        if not lobby.ready:
-            off.add(LobbyButton.START)
+        if not lobby.can_ready_up:
+            off.add(LobbyButton.READY)
         if lobby.shared_code is None:
             off.add(LobbyButton.COPY)
         return off
@@ -74,5 +77,7 @@ class LobbyPanel:
         center = (screen.get_width() // 2, self.config.layout.status_y)
         draw_centered_text(screen, self.status_text(lobby), self.status_font, center)
         text = self.config.lobby_buttons
-        self.buttons.labels = (text.start, text.join, self.copy_label(lobby))
+        ready_label = text.ready if lobby.me_ready else text.ready_up
+        self.buttons.labels = (ready_label, text.join, self.copy_label(lobby))
+        self.buttons.selected_index = LobbyButton.READY if lobby.me_ready else -1
         self.buttons.draw(screen, disabled=self.disabled(lobby))

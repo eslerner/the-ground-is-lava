@@ -156,8 +156,8 @@ describe('peerJsNetwork join', () => {
     assert.deepEqual(options, { reliable: true });
 
     connection.emit('open');
-    link.send({ kind: 'start-request', difficulty: 'mid' });
-    assert.deepEqual(connection.sent, [{ kind: 'start-request', difficulty: 'mid' }]);
+    link.send({ kind: 'ready', ready: true });
+    assert.deepEqual(connection.sent, [{ kind: 'ready', ready: true }]);
     connection.emit('close');
     link.send({ kind: 'finished', score: 2 });
     assert.equal(connection.sent.length, 1, 'nothing is sent after the host left');

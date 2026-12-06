@@ -5,7 +5,14 @@ import pygame
 from config.data_structs import Difficulty, PlayerMode, StateKeys
 from controls.device_utils import is_touch_event
 from network.match import TwoPlayerMatch
-from ui.start_screen import ChangeMode, CopyInvite, JoinGame, StartGame, StartScreen
+from ui.start_screen import (
+    ChangeMode,
+    CopyInvite,
+    JoinGame,
+    ReadyUp,
+    StartGame,
+    StartScreen,
+)
 
 
 def is_menu_open(state, player) -> bool:
@@ -48,7 +55,7 @@ def apply_menu_action(
     state,
     player,
     lanes,
-    action: StartGame | ChangeMode | JoinGame | CopyInvite | None,
+    action: StartGame | ChangeMode | ReadyUp | JoinGame | CopyInvite | None,
     match: TwoPlayerMatch | None,
 ):
     """Carry out what the player picked on the start menu.
@@ -57,7 +64,7 @@ def apply_menu_action(
     each action knows how to ask (a race only starts when the lobby says so,
     for both players together). Offline (match is None) only 1 player works.
     """
-    if isinstance(action, StartGame) and action.mode is PlayerMode.SOLO:
+    if isinstance(action, StartGame):
         start_game(state, player, lanes, action.difficulty)
     elif action is not None and match is not None:
         action.send(match)

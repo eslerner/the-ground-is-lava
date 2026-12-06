@@ -19,7 +19,7 @@ def test_nothing_stored_means_two_players_is_unavailable():
     """No snapshot at all: there's no web page (desktop run)."""
     lobby = Lobby.from_json(None)
     assert lobby.phase is LobbyPhase.UNAVAILABLE
-    assert not lobby.ready
+    assert not lobby.can_ready_up
 
 
 @pytest.mark.parametrize("text", ["not json", "[1, 2]", '"text"', "null"])
@@ -65,7 +65,7 @@ def test_full_snapshot_is_read():
         outcome=RaceOutcome.WON,
         invite=InviteStatus.COPIED,
     )
-    assert lobby.ready
+    assert lobby.can_ready_up
 
 
 def test_bad_fields_fall_back_to_defaults():
@@ -103,10 +103,18 @@ def test_rival_defaults():
     assert Rival.from_dict(None) is None
 
 
-@pytest.mark.parametrize("phase", [p for p in LobbyPhase if p is not LobbyPhase.READY])
-def test_only_a_ready_lobby_can_start(phase):
-    """START is only allowed once both players are in and nobody is racing."""
-    assert not Lobby(phase=phase).ready
+@pytest.mark.parametrize("phase", list(LobbyPhase))
+def test_ready_up_needs_both_players_in_and_nobody_racing(phase):
+    """READY UP works while both are in the lobby, whoever has readied up."""
+    assert Lobby(phase=phase).can_ready_up == (
+        phase in (LobbyPhase.READY, LobbyPhase.YOU_READY, LobbyPhase.RIVAL_READY)
+    )
+
+
+@pytest.mark.parametrize("phase", list(LobbyPhase))
+def test_only_you_ready_means_this_player_is_ready(phase):
+    """The READY! label shows only once this player has readied up."""
+    assert Lobby(phase=phase).me_ready == (phase is LobbyPhase.YOU_READY)
 
 
 @pytest.mark.parametrize("data", [None, "x", {}, {"x": -5}, {"x": True}, {"x": "10"}])

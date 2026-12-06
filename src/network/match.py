@@ -54,9 +54,9 @@ class TwoPlayerMatch:
         """Tell the page the player switched between 1 and 2 players."""
         self.bridge.choose_mode(mode)
 
-    def request_start(self, difficulty: Difficulty) -> None:
-        """Ask for a race at this difficulty (the host starts it for both)."""
-        self.bridge.request_start(difficulty)
+    def ready_up(self, ready: bool, difficulty: Difficulty) -> None:
+        """Ready up or not; the host starts the race once both are ready."""
+        self.bridge.ready_up(ready, difficulty)
 
     def report_progress(self, score: int, lives: int) -> None:
         """Send this player's score and lives, if they changed since last time."""

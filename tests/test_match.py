@@ -70,17 +70,17 @@ def test_a_new_race_resends_progress(page, match):
 
 
 def test_choices_and_results_are_forwarded(page, match):
-    """Mode changes, start requests, joins, invites and final scores go straight
+    """Mode changes, ready-ups, joins, invites and final scores go straight
     to the page.
     """
     match.choose_mode(PlayerMode.SOLO)
-    match.request_start(Difficulty.MID)
+    match.ready_up(True, Difficulty.MID)
     match.join("ABC234")
     match.copy_invite()
     match.report_game_over(30, Difficulty.EASY)
     assert [m["type"] for m in page.posted] == [
         "PLAYER_MODE",
-        "START_REQUEST",
+        "READY",
         "JOIN",
         "COPY_INVITE",
         "GAME_OVER",

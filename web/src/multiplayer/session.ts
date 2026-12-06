@@ -5,6 +5,7 @@
 import type { Difficulty } from '../scores/highScores.ts';
 import { newJoinCode, normalizeJoinCode } from './joinCode.ts';
 import {
+  canReadyUp,
   idleLobby,
   parseGameMessage,
   parsePeerMessage,
@@ -51,10 +52,13 @@ export type SessionOptions = {
 /** Status and outcome follow from the rest of the snapshot. */
 function settle(lobby: LobbySnapshot): LobbySnapshot {
   const outcome = lobby.start ? raceOutcome(lobby.myScore, lobby.rival) : null;
-  const together = lobby.status === 'ready' || lobby.status === 'racing';
+  const together = canReadyUp(lobby.status) || lobby.status === 'racing';
   if (!together) return { ...lobby, outcome };
-  const racing = lobby.start !== null && outcome === null;
-  return { ...lobby, outcome, status: racing ? 'racing' : 'ready' };
+  let status: LobbySnapshot['status'] = 'ready';
+  if (lobby.start !== null && outcome === null) status = 'racing';
+  else if (lobby.meReady) status = 'you-ready';
+  else if (lobby.rivalReady) status = 'rival-ready';
+  return { ...lobby, outcome, status };
 }
 
 export class MultiplayerSession {
@@ -63,6 +67,8 @@ export class MultiplayerSession {
   private readonly copy: (code: string) => Promise<void>;
   private readonly onChange: (lobby: LobbySnapshot) => void;
   private current: LobbySnapshot = idleLobby();
+  /** The difficulty this player chose when readying up (the host's is raced). */
+  private readyDifficulty: Difficulty = 'mid';
   private link: PeerLink | null = null;
   /** Bumped per connection, so events from a closed one are ignored. */
   private generation = 0;
@@ -87,8 +93,8 @@ export class MultiplayerSession {
         if (message.players === 1) this.leave();
         else this.host();
         return;
-      case 'START_REQUEST':
-        this.requestStart(message.difficulty);
+      case 'READY':
+        this.readyUp(message.ready, message.difficulty);
         return;
       case 'PROGRESS':
         if (this.inRace()) {
@@ -142,7 +148,14 @@ export class MultiplayerSession {
         if (role === 'host') this.update({ status: 'waiting' });
       }),
       onConnected: live(() =>
-        this.update({ status: 'ready', start: null, rival: null, myScore: null }),
+        this.update({
+          status: 'ready',
+          start: null,
+          rival: null,
+          myScore: null,
+          meReady: false,
+          rivalReady: false,
+        }),
       ),
       onMessage: live((data: unknown) => this.handlePeerMessage(data)),
       onDisconnected: live(() => this.handleDisconnect()),
@@ -157,8 +170,9 @@ export class MultiplayerSession {
     if (message === null) return;
     const { role, rival } = this.current;
     switch (message.kind) {
-      case 'start-request':
-        if (role === 'host') this.startRace(message.difficulty);
+      case 'ready':
+        this.update({ rivalReady: message.ready });
+        this.startIfAllReady();
         return;
       case 'start':
         if (role === 'guest') this.beginRace(message.race);
@@ -179,22 +193,34 @@ export class MultiplayerSession {
     }
   }
 
-  private requestStart(difficulty: Difficulty): void {
-    if (this.current.status !== 'ready') return;
-    if (this.current.role === 'host') this.startRace(difficulty);
-    else this.link?.send({ kind: 'start-request', difficulty });
+  /** This player readied up (or stopped being ready); tell the other one. */
+  private readyUp(ready: boolean, difficulty: Difficulty): void {
+    if (!canReadyUp(this.current.status)) return;
+    this.readyDifficulty = difficulty;
+    // Note it before telling the host, whose start may come straight back.
+    this.update({ meReady: ready });
+    this.link?.send({ kind: 'ready', ready });
+    this.startIfAllReady();
   }
 
-  /** Host only: start a race for both players. */
-  private startRace(difficulty: Difficulty): void {
-    if (this.current.status !== 'ready') return;
-    const race = newRace(difficulty, this.random);
+  /** Host only: once both players are ready, start the race for both. */
+  private startIfAllReady(): void {
+    const { role, status, meReady, rivalReady } = this.current;
+    if (role !== 'host' || !meReady || !rivalReady || !canReadyUp(status)) return;
+    const race = newRace(this.readyDifficulty, this.random);
     this.link?.send({ kind: 'start', race });
     this.beginRace(race);
   }
 
   private beginRace(race: RaceStart): void {
-    this.update({ status: 'racing', start: race, rival: freshRival(), myScore: null });
+    this.update({
+      status: 'racing',
+      start: race,
+      rival: freshRival(),
+      myScore: null,
+      meReady: false,
+      rivalReady: false,
+    });
   }
 
   /** Host only: copy an invite link, then show the game how it went. */
@@ -225,7 +251,7 @@ export class MultiplayerSession {
   private handleDisconnect(): void {
     const rival = this.current.rival && { ...this.current.rival, connected: false };
     if (this.current.role === 'host') {
-      this.update({ status: 'waiting', rival });
+      this.update({ status: 'waiting', rival, meReady: false, rivalReady: false });
       return;
     }
     this.closeLink();

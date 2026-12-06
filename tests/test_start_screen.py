@@ -1,4 +1,4 @@
-"""Unit tests for the start screen's 1/2 player toggle and two-player START."""
+"""Unit tests for the start screen's 1/2 player toggle and two-player READY UP."""
 
 import pygame
 import pytest
@@ -13,7 +13,14 @@ from config.data_structs import (
 )
 from network.lobby import Lobby
 from tests.events import click, key, tap, typed
-from ui.start_screen import ChangeMode, CopyInvite, JoinGame, StartGame, StartScreen
+from ui.start_screen import (
+    ChangeMode,
+    CopyInvite,
+    JoinGame,
+    ReadyUp,
+    StartGame,
+    StartScreen,
+)
 
 WIDTH = 1280
 
@@ -31,7 +38,7 @@ def _duo(menu: StartScreen, phase: LobbyPhase = LobbyPhase.WAITING) -> StartScre
     return menu
 
 
-def _start_center(menu: StartScreen):
+def _ready_center(menu: StartScreen):
     return menu.lobby_panel.buttons.rects(WIDTH)[0].center
 
 
@@ -46,9 +53,7 @@ def test_opens_on_one_player(menu):
 
 def test_one_player_starts_as_soon_as_a_difficulty_is_picked(menu):
     """1 player keeps the old behaviour: picking a difficulty starts."""
-    assert menu.handle_event(key(pygame.K_1)) == StartGame(
-        Difficulty.EASY, PlayerMode.SOLO
-    )
+    assert menu.handle_event(key(pygame.K_1)) == StartGame(Difficulty.EASY)
     assert menu.handle_event(key(pygame.K_LEFT)) is None
 
 
@@ -75,25 +80,38 @@ def test_two_players_picking_a_difficulty_only_selects_it(menu):
     assert menu.selected is Difficulty.HARD
 
 
-@pytest.mark.parametrize("phase", [p for p in LobbyPhase if p is not LobbyPhase.READY])
-def test_start_does_nothing_until_both_players_are_in(menu, phase):
-    """START and SPACE are ignored while waiting for the other player."""
+@pytest.mark.parametrize(
+    "phase",
+    [LobbyPhase.UNAVAILABLE, LobbyPhase.IDLE, LobbyPhase.CONNECTING]
+    + [LobbyPhase.WAITING, LobbyPhase.RACING, LobbyPhase.ERROR],
+)
+def test_ready_up_does_nothing_until_both_players_are_in(menu, phase):
+    """READY UP and SPACE are ignored while waiting for the other player."""
     _duo(menu, phase)
     assert menu.handle_event(key(pygame.K_SPACE)) is None
-    assert menu.handle_event(click(_start_center(menu))) is None
+    assert menu.handle_event(click(_ready_center(menu))) is None
 
 
+@pytest.mark.parametrize("phase", [LobbyPhase.READY, LobbyPhase.RIVAL_READY])
 @pytest.mark.parametrize("press", ["space", "click", "tap"])
-def test_start_asks_for_a_race_once_both_players_are_in(menu, press):
-    """With both players in, START asks to race at the selected difficulty."""
-    _duo(menu, LobbyPhase.READY)
+def test_ready_up_once_both_players_are_in(menu, press, phase):
+    """With both players in, READY UP readies up at the selected difficulty."""
+    _duo(menu, phase)
     menu.handle_event(key(pygame.K_1))
     event = {
         "space": key(pygame.K_SPACE),
-        "click": click(_start_center(menu)),
-        "tap": tap(_start_center(menu)),
+        "click": click(_ready_center(menu)),
+        "tap": tap(_ready_center(menu)),
     }[press]
-    assert menu.handle_event(event) == StartGame(Difficulty.EASY, PlayerMode.DUO)
+    assert menu.handle_event(event) == ReadyUp(True, Difficulty.EASY)
+
+
+@pytest.mark.parametrize("press", ["space", "click"])
+def test_pressing_ready_up_again_unreadies(menu, press):
+    """Changed your mind? READY! pressed again takes it back."""
+    _duo(menu, LobbyPhase.YOU_READY)
+    event = key(pygame.K_SPACE) if press == "space" else click(_ready_center(menu))
+    assert menu.handle_event(event) == ReadyUp(False, Difficulty.MID)
 
 
 def test_joining_a_game_switches_to_two_players(menu):
@@ -127,7 +145,7 @@ def _color_at(screen: pygame.Surface, pos) -> tuple[int, int, int]:
 
 
 def test_one_player_screen_shows_hints_not_the_lobby(menu):
-    """1 player: hint lines under the difficulties, no START button."""
+    """1 player: hint lines under the difficulties, no READY UP button."""
     screen = pygame.display.get_surface()
     screen.fill((0, 0, 0))
     menu.draw(screen, is_mobile=False)
@@ -138,8 +156,8 @@ def test_one_player_screen_shows_hints_not_the_lobby(menu):
     assert _color_at(screen, (start.left + 1, start.centery)) == (0, 0, 0)
 
 
-def test_waiting_screen_greys_out_start(menu):
-    """2 players, alone in the lobby: status line shown, START is grey."""
+def test_waiting_screen_greys_out_ready_up(menu):
+    """2 players, alone in the lobby: status line shown, READY UP is grey."""
     _duo(menu, LobbyPhase.WAITING)
     screen = pygame.display.get_surface()
     screen.fill((0, 0, 0))
@@ -152,9 +170,9 @@ def test_waiting_screen_greys_out_start(menu):
     )
 
 
-def test_ready_screen_lights_up_start(menu):
-    """Both players in: START is highlighted."""
-    _duo(menu, LobbyPhase.READY)
+def test_ready_button_lights_up_once_you_are_ready(menu):
+    """Readied up: READY! is highlighted."""
+    _duo(menu, LobbyPhase.YOU_READY)
     screen = pygame.display.get_surface()
     screen.fill((0, 0, 0))
     menu.draw(screen, is_mobile=False)

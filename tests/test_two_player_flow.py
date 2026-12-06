@@ -14,7 +14,14 @@ from network.match import TwoPlayerMatch
 from network.page_bridge import PageBridge
 from tests.events import key, typed
 from ui.background import Background
-from ui.start_screen import ChangeMode, CopyInvite, JoinGame, StartGame, StartScreen
+from ui.start_screen import (
+    ChangeMode,
+    CopyInvite,
+    JoinGame,
+    ReadyUp,
+    StartGame,
+    StartScreen,
+)
 
 
 class RecordingPanels:
@@ -76,22 +83,18 @@ def test_new_games_are_one_player():
 def test_one_player_start_begins_at_once(game):
     """1 player starts the game straight away, with or without a lobby."""
     player, lanes, _, match, state = game
-    apply_menu_action(
-        state, player, lanes, StartGame(Difficulty.EASY, PlayerMode.SOLO), match
-    )
+    apply_menu_action(state, player, lanes, StartGame(Difficulty.EASY), match)
     assert state["phase"] == "PLAYING"
     assert state[StateKeys.DIFFICULTY] is Difficulty.EASY
     assert state[StateKeys.PLAYER_MODE] is PlayerMode.SOLO
 
 
-def test_two_player_start_asks_the_lobby_and_waits(page, game):
-    """START in 2 player mode asks the lobby; nothing starts until it answers."""
+def test_ready_up_tells_the_lobby_and_waits(page, game):
+    """READY UP tells the lobby; nothing starts until it starts the race."""
     player, lanes, _, match, state = game
-    apply_menu_action(
-        state, player, lanes, StartGame(Difficulty.HARD, PlayerMode.DUO), match
-    )
+    apply_menu_action(state, player, lanes, ReadyUp(True, Difficulty.HARD), match)
     assert state["phase"] == "START"
-    assert page.posted == [{"type": "START_REQUEST", "difficulty": "hard"}]
+    assert page.posted == [{"type": "READY", "ready": True, "difficulty": "hard"}]
 
 
 def test_mode_changes_go_to_the_lobby(page, game):
@@ -102,7 +105,7 @@ def test_mode_changes_go_to_the_lobby(page, game):
 
 
 @pytest.mark.parametrize(
-    "action", [StartGame(Difficulty.MID, PlayerMode.DUO), ChangeMode(PlayerMode.DUO)]
+    "action", [ReadyUp(True, Difficulty.MID), ChangeMode(PlayerMode.DUO)]
 )
 def test_without_a_lobby_two_player_choices_do_nothing(game, action):
     """With no connection (match=None) only 1 player games can start."""

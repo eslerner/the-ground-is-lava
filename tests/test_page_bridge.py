@@ -73,7 +73,7 @@ def test_bridge_encodes_every_message(page):
     bridge = PageBridge(page)
     bridge.report_game_over(17, Difficulty.HARD)
     bridge.choose_mode(PlayerMode.DUO)
-    bridge.request_start(Difficulty.EASY)
+    bridge.ready_up(False, Difficulty.EASY)
     bridge.report_progress(5, 2)
     bridge.report_pose(PlayerPose(x=10.0, z=2.5, frame=1))
     bridge.join("ABC234")
@@ -81,7 +81,7 @@ def test_bridge_encodes_every_message(page):
     assert page.posted == [
         {"type": "GAME_OVER", "score": 17, "difficulty": "hard"},
         {"type": "PLAYER_MODE", "players": 2},
-        {"type": "START_REQUEST", "difficulty": "easy"},
+        {"type": "READY", "ready": False, "difficulty": "easy"},
         {"type": "PROGRESS", "score": 5, "lives": 2},
         {
             "type": "POSE",

@@ -76,9 +76,12 @@ class PageBridge:
         """1 player leaves any lobby; 2 players makes one with a join code."""
         self._send(PageMessageType.PLAYER_MODE, players=mode.value)
 
-    def request_start(self, difficulty: Difficulty) -> None:
-        """Ask the lobby to start a race at this difficulty."""
-        self._send(PageMessageType.START_REQUEST, difficulty=difficulty.value)
+    def ready_up(self, ready: bool, difficulty: Difficulty) -> None:
+        """Ready up (or stop being ready) for the next race.
+
+        Once both players are ready the race starts, at the host's difficulty.
+        """
+        self._send(PageMessageType.READY, ready=ready, difficulty=difficulty.value)
 
     def report_progress(self, score: int, lives: int) -> None:
         """Tell the other player how this race is going."""

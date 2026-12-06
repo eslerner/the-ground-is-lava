@@ -120,9 +120,18 @@ class Lobby:
     invite: InviteStatus = InviteStatus.NONE
 
     @property
-    def ready(self) -> bool:
-        """Both players are in and free: a race may start."""
-        return self.phase is LobbyPhase.READY
+    def can_ready_up(self) -> bool:
+        """Both players are in and nobody is mid-race: READY UP works."""
+        return self.phase in (
+            LobbyPhase.READY,
+            LobbyPhase.YOU_READY,
+            LobbyPhase.RIVAL_READY,
+        )
+
+    @property
+    def me_ready(self) -> bool:
+        """This player has readied up for the next race."""
+        return self.phase is LobbyPhase.YOU_READY
 
     @property
     def shared_code(self) -> str | None:

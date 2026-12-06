@@ -53,7 +53,8 @@ function lastLink(): FakeLink {
 
 const game = {
   mode: (players: number) => session.handleGameMessage({ type: 'PLAYER_MODE', players }),
-  start: (difficulty = 'hard') => session.handleGameMessage({ type: 'START_REQUEST', difficulty }),
+  ready: (ready = true, difficulty = 'hard') =>
+    session.handleGameMessage({ type: 'READY', ready, difficulty }),
   progress: (score: number, lives: number) =>
     session.handleGameMessage({ type: 'PROGRESS', score, lives }),
   over: (score: number) =>
@@ -69,10 +70,21 @@ function hostWithGuest(): FakeLink {
   return link;
 }
 
+/** The other player readies up (or stops being ready). */
+function rivalReady(link: FakeLink, ready = true): void {
+  link.events.onMessage({ kind: 'ready', ready });
+}
+
+/** Both players ready up: this one first, at this difficulty. */
+function bothReady(link: FakeLink, difficulty = 'hard'): void {
+  game.ready(true, difficulty);
+  rivalReady(link);
+}
+
 /** Host, let a guest in and start a race. */
 function hostRacing(): FakeLink {
   const link = hostWithGuest();
-  game.start();
+  bothReady(link);
   link.sent.length = 0;
   return link;
 }
@@ -124,22 +136,57 @@ describe('MultiplayerSession hosting', () => {
     assert.equal(session.lobby.status, 'ready');
   });
 
-  it('ignores START while waiting for a guest', () => {
+  it('ignores READY UP while waiting for a guest', () => {
     game.mode(2);
     lastLink().events.onOpen();
-    game.start();
+    game.ready();
     assert.equal(session.lobby.start, null);
+    assert.equal(session.lobby.meReady, false);
     assert.deepEqual(lastLink().sent, []);
   });
 
-  it('starts a race for both players on START', () => {
+  it('tells the guest when the host readies up, and waits for them', () => {
     const link = hostWithGuest();
-    game.start('easy');
+    game.ready(true, 'easy');
+    assert.deepEqual(link.sent, [{ kind: 'ready', ready: true }]);
+    assert.equal(session.lobby.status, 'you-ready');
+    assert.equal(session.lobby.start, null);
+  });
+
+  it('shows the guest is ready, and waits for the host', () => {
+    const link = hostWithGuest();
+    rivalReady(link);
+    assert.equal(session.lobby.status, 'rival-ready');
+    assert.equal(session.lobby.start, null);
+  });
+
+  it('lets either player take back their ready', () => {
+    const link = hostWithGuest();
+    game.ready(true);
+    game.ready(false);
+    assert.equal(session.lobby.status, 'ready');
+    rivalReady(link);
+    rivalReady(link, false);
+    game.ready(true);
+    assert.equal(session.lobby.status, 'you-ready', 'no race: the guest backed out');
+    assert.equal(session.lobby.start, null);
+  });
+
+  it("starts a race at the host's difficulty once both are ready", () => {
+    const link = hostWithGuest();
+    rivalReady(link);
+    link.sent.length = 0;
+    game.ready(true, 'easy');
     const race = session.lobby.start;
     assert.ok(race);
     assert.equal(race.difficulty, 'easy');
-    assert.deepEqual(link.sent, [{ kind: 'start', race }]);
+    assert.deepEqual(link.sent, [
+      { kind: 'ready', ready: true },
+      { kind: 'start', race },
+    ]);
     assert.equal(session.lobby.status, 'racing');
+    assert.equal(session.lobby.meReady, false, 'ready is used up by the race');
+    assert.equal(session.lobby.rivalReady, false);
     assert.deepEqual(session.lobby.rival, {
       score: 0,
       lives: 0,
@@ -149,26 +196,48 @@ describe('MultiplayerSession hosting', () => {
     });
   });
 
-  it("starts a race when the guest asks, and ignores the guest's own start", () => {
+  it('starts when the guest readies up last, and ignores starts from the guest', () => {
     const link = hostWithGuest();
     link.events.onMessage({ kind: 'start', race: { id: 'x', seed: 1, difficulty: 'mid' } });
     assert.equal(session.lobby.start, null);
-    link.events.onMessage({ kind: 'start-request', difficulty: 'mid' });
+    game.ready(true, 'mid');
+    rivalReady(link);
     assert.equal(lobby().start?.difficulty, 'mid');
   });
 
-  it("ignores the guest's start request while a race is on", () => {
+  it('ignores ready-ups while a race is on', () => {
     const link = hostRacing();
     const race = session.lobby.start;
-    link.events.onMessage({ kind: 'start-request', difficulty: 'easy' });
+    game.ready();
+    rivalReady(link);
     assert.equal(lobby().start, race);
     assert.deepEqual(link.sent, []);
   });
 
-  it('goes back to waiting when the guest leaves', () => {
+  it('both players can ready up again after a race, guest first or host first', () => {
+    const link = hostRacing();
+    const first = session.lobby.start;
+    game.over(4);
+    link.events.onMessage({ kind: 'finished', score: 6 });
+    assert.equal(session.lobby.status, 'ready');
+    rivalReady(link);
+    assert.equal(session.lobby.status, 'rival-ready');
+    game.ready(true, 'mid');
+    const second = session.lobby.start;
+    assert.ok(second);
+    assert.notEqual(second, first);
+    assert.equal(session.lobby.status, 'racing');
+    assert.equal(session.lobby.outcome, null);
+  });
+
+  it('goes back to waiting when the guest leaves, forgetting who was ready', () => {
     const link = hostWithGuest();
+    game.ready();
+    rivalReady(link, true);
     link.events.onDisconnected();
     assert.equal(session.lobby.status, 'waiting');
+    assert.equal(session.lobby.meReady, false);
+    assert.equal(session.lobby.rivalReady, false);
     assert.equal(link.closed, false, 'the lobby stays open for someone else');
   });
 
@@ -200,16 +269,17 @@ describe('MultiplayerSession joining', () => {
     assert.equal(session.lobby.status, 'ready');
   });
 
-  it('asks the host to start, and starts when told to', () => {
+  it('readies up with the host, and starts when the host says so', () => {
     session.join('ABC234');
     const link = lastLink();
     link.events.onConnected();
-    game.start('easy');
-    assert.deepEqual(link.sent, [{ kind: 'start-request', difficulty: 'easy' }]);
-    assert.equal(session.lobby.start, null, 'the host decides');
+    game.ready(true, 'easy');
+    assert.deepEqual(link.sent, [{ kind: 'ready', ready: true }]);
+    assert.equal(session.lobby.status, 'you-ready');
 
-    link.events.onMessage({ kind: 'start-request', difficulty: 'mid' });
-    assert.equal(session.lobby.start, null, 'only hosts take requests');
+    rivalReady(link);
+    assert.equal(session.lobby.start, null, 'only the host starts races');
+    assert.equal(session.lobby.status, 'you-ready');
     const race = { id: 'r1', seed: 3, difficulty: 'easy' };
     link.events.onMessage({ kind: 'start', race });
     assert.deepEqual(session.lobby.start, race);
@@ -265,7 +335,7 @@ describe('MultiplayerSession races', () => {
     const link = hostWithGuest();
     link.events.onMessage({ kind: 'progress', score: 4, lives: 2 });
     assert.equal(session.lobby.rival, null);
-    game.start();
+    bothReady(link);
     link.events.onMessage({ kind: 'finished', score: 6 });
     link.events.onMessage({ kind: 'progress', score: 9, lives: 1 });
     assert.equal(lobby().rival?.score, 6);
@@ -403,7 +473,7 @@ describe('MultiplayerSession runners', () => {
     const link = hostWithGuest();
     link.events.onMessage({ kind: 'pose', pose: POSE });
     assert.equal(lobby().rival, null);
-    game.start();
+    bothReady(link);
     link.events.onMessage({ kind: 'finished', score: 2 });
     link.events.onMessage({ kind: 'pose', pose: POSE });
     assert.equal(lobby().rival?.pose, null);
