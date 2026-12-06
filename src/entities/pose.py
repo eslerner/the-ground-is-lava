@@ -20,10 +20,12 @@ class PlayerPose:
     frame: int = 0
     visible: bool = True
 
-    def to_dict(self) -> dict:
+    def to_json_dict(self) -> dict:
         """The pose as a JSON-ready dict."""
         return asdict(self)
 
-    def rect(self, frame: pygame.Surface, ground_y: float) -> pygame.Rect:
+    def sprite_rect_on_ground(
+        self, frame: pygame.Surface, ground_y: float
+    ) -> pygame.Rect:
         """Where frame is drawn: feet on the ground line, raised by the jump."""
         return frame.get_rect(midbottom=(int(self.x), int(ground_y - self.z)))

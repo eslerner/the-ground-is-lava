@@ -9,7 +9,7 @@ import pygame  # pylint: disable=wrong-import-position
 
 from src.config.configs import (  # pylint: disable=wrong-import-position
     HudConfig,
-    TouchHintsConfig,
+    TouchZoneGuidesConfig,
 )
 from src.ui.hud import HeadsUpDisplay  # pylint: disable=wrong-import-position
 
@@ -62,11 +62,12 @@ def test_hud_lose_life_and_floor():
 
 
 def test_hud_game_over_timer_and_reset():
-    """Verify trigger_game_over starts the 10s countdown, clamps at 0, and reset restores state."""
+    """Verify start_game_over_fade starts the 10s countdown,
+    clamps at 0, and reset_for_new_game restores state."""
     _init_headless_pygame()
     hud = HeadsUpDisplay(HudConfig(max_lives=3, game_over_duration=10))
     hud.lose_life()
-    hud.trigger_game_over()
+    hud.start_game_over_fade()
     assert hud.game_over_timer == 10
 
     # Advance 4 seconds
@@ -78,8 +79,8 @@ def test_hud_game_over_timer_and_reset():
     assert hud.game_over_timer == 0.0
 
     # Reset should restore full lives and clear the timer
-    hud.trigger_game_over()
-    hud.reset()
+    hud.start_game_over_fade()
+    hud.reset_for_new_game()
     assert hud.lives == 3
     assert hud.game_over_timer == 0.0
 
@@ -107,25 +108,25 @@ def test_hud_draw_overlay_phases():
 
     # 1. START phase: the difficulty menu draws, not the HUD
     screen.fill((0, 0, 0))
-    hud.draw_overlay(screen, "START")
+    hud.draw_touch_guides_or_game_over_title(screen, "START")
     assert not _has_non_black_pixels(screen), "START is left to the difficulty menu"
 
     # 2. GAME_OVER with active timer should draw fading "GAME OVER"
     screen.fill((0, 0, 0))
-    hud.trigger_game_over()
+    hud.start_game_over_fade()
     hud.update(1.0)
-    hud.draw_overlay(screen, "GAME_OVER")
+    hud.draw_touch_guides_or_game_over_title(screen, "GAME_OVER")
     assert _has_non_black_pixels(screen), "Active GAME_OVER overlay should draw text"
 
     # 3. GAME_OVER once faded: the difficulty menu takes over
     screen.fill((0, 0, 0))
     hud.update(10.0)
-    hud.draw_overlay(screen, "GAME_OVER")
+    hud.draw_touch_guides_or_game_over_title(screen, "GAME_OVER")
     assert not _has_non_black_pixels(screen), "Faded GAME_OVER is left to the menu"
 
     # 4. PLAYING phase on desktop should draw nothing
     screen.fill((0, 0, 0))
-    hud.draw_overlay(screen, "PLAYING")
+    hud.draw_touch_guides_or_game_over_title(screen, "PLAYING")
     assert not _has_non_black_pixels(screen), "PLAYING phase should not draw an overlay"
 
 
@@ -135,7 +136,7 @@ def test_hud_uses_injected_lives():
     hud = HeadsUpDisplay(HudConfig(max_lives=5))
     assert hud.max_lives == hud.lives == 5
     hud.lose_life()
-    hud.reset()
+    hud.reset_for_new_game()
     assert hud.lives == 5
 
 
@@ -148,12 +149,12 @@ def test_hud_defaults_match_the_original_game():
 
 
 def test_touch_hints_use_injected_size():
-    """The jump button is drawn where its TouchHintsConfig says."""
+    """The jump button is drawn where its TouchZoneGuidesConfig says."""
     _init_headless_pygame()
-    hints = TouchHintsConfig(jump_button_radius=30, margin=10)
+    hints = TouchZoneGuidesConfig(jump_button_radius=30, margin=10)
     hud = HeadsUpDisplay(HudConfig(touch_hints=hints), is_mobile=True)
     surface = pygame.Surface((400, 300))
     surface.fill((0, 0, 0))
-    hud.draw_overlay(surface, "PLAYING")
+    hud.draw_touch_guides_or_game_over_title(surface, "PLAYING")
     # Right edge of the ring sits `margin` px in from the right, level with centre.
     assert surface.get_at((400 - 10 - 2, 300 - 40)) != (0, 0, 0, 255)

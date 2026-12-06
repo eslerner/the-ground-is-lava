@@ -10,7 +10,7 @@ from pygame import Vector2
 from config.data_structs import Difficulty, RaceOutcome
 
 
-def load_config(filepath=None) -> dict:
+def load_game_config(filepath=None) -> dict:
     """Load game configuration data from the JSON file in the parent directory."""
     if filepath is None:
         current_dir = Path(__file__).resolve().parent
@@ -25,7 +25,7 @@ def load_config(filepath=None) -> dict:
         return json.load(f)
 
 
-def with_difficulty(config: dict, difficulty: Difficulty | None) -> dict:
+def apply_difficulty_overrides(config: dict, difficulty: Difficulty | None) -> dict:
     """The config with a difficulty's overrides (config["difficulties"]) applied."""
     if difficulty is None:
         return config
@@ -54,11 +54,6 @@ class PlayerConfig:
         """Height of the player's sprite and hitbox when crouched."""
         return int(self.standing_height * self.crouch_ratio)
 
-    @property
-    def jump_airtime(self) -> float:
-        """Seconds from take-off to landing."""
-        return 2 * self.jump_power / -self.gravity
-
     @classmethod
     def from_dict(cls, config: dict, x: float = 0.0, y: float = 0.0) -> "PlayerConfig":
         """Create a PlayerConfig from a raw config dictionary and spawn coordinates."""
@@ -74,7 +69,7 @@ class PlayerConfig:
 
 
 @dataclass(frozen=True)
-class LavaType:
+class LavaCharacterType:
     """One kind of lava character: its name, size and colour tint.
 
     tint is an RGB colour applied over the base lava art, or None to keep the
@@ -93,13 +88,13 @@ class LavaType:
         return round(self.height * self.aspect_ratio)
 
     @staticmethod
-    def defaults() -> tuple["LavaType", ...]:
+    def default_lava_types() -> tuple["LavaCharacterType", ...]:
         """Fallback when the config lists no lava types: the original magma."""
-        return (LavaType("magma", 50),)
+        return (LavaCharacterType("magma", 50),)
 
     @classmethod
-    def from_dict(cls, data: dict) -> "LavaType":
-        """Create a LavaType from one entry of the config's lava_types list."""
+    def from_dict(cls, data: dict) -> "LavaCharacterType":
+        """Create a LavaCharacterType from one entry of the config's lava_types list."""
         tint = data.get("tint")
         return cls(
             name=data["name"],
@@ -109,7 +104,7 @@ class LavaType:
 
 
 @dataclass
-class LavaConfig:
+class GroundLavaConfig:
     """Static configuration values for the lava hazards."""
 
     speed: float = 400.0
@@ -117,23 +112,25 @@ class LavaConfig:
     min_gap: float = 1.0
     max_gap: float = 2.0
     max_per_side: int = 3
-    types: tuple[LavaType, ...] = field(default_factory=LavaType.defaults)
+    types: tuple[LavaCharacterType, ...] = field(
+        default_factory=LavaCharacterType.default_lava_types
+    )
 
     @classmethod
     def from_dict(
         cls, config: dict, difficulty: Difficulty | None = None
-    ) -> "LavaConfig":
-        """Create a LavaConfig from a raw config dictionary.
+    ) -> "GroundLavaConfig":
+        """Create a GroundLavaConfig from a raw config dictionary.
 
         With a difficulty, that level's entry in config["difficulties"] overrides
         the top-level lava_* values. lava_max_height leaves out taller types.
         """
-        config = with_difficulty(config, difficulty)
+        config = apply_difficulty_overrides(config, difficulty)
         raw_types = config.get("lava_types")
         types = (
-            tuple(LavaType.from_dict(t) for t in raw_types)
+            tuple(LavaCharacterType.from_dict(t) for t in raw_types)
             if raw_types
-            else LavaType.defaults()
+            else LavaCharacterType.default_lava_types()
         )
         max_height = config.get("lava_max_height")
         if max_height is not None:
@@ -170,16 +167,16 @@ class FlyingLavaConfig:
     clear_gap: float = 1.0
 
     @property
-    def lava_type(self) -> LavaType:
+    def as_lava_character_type(self) -> LavaCharacterType:
         """The flyer as a lava type, sized wings and all."""
-        return LavaType("flyer", self.height, self.tint, self.aspect_ratio)
+        return LavaCharacterType("flyer", self.height, self.tint, self.aspect_ratio)
 
     @classmethod
     def from_dict(
         cls, config: dict, difficulty: Difficulty | None = None
     ) -> "FlyingLavaConfig":
         """Create from flyer_* values, with a difficulty's overrides applied."""
-        config = with_difficulty(config, difficulty)
+        config = apply_difficulty_overrides(config, difficulty)
         defaults = cls()
         return cls(
             height=config.get("flyer_height", defaults.height),
@@ -193,7 +190,7 @@ class FlyingLavaConfig:
 
 
 @dataclass(frozen=True)
-class TouchHintsConfig:
+class TouchZoneGuidesConfig:
     """Look of the faint touch-zone guides shown to mobile players."""
 
     controls_text: str = "Drag on the left to move  -  Touch the right to jump"
@@ -208,11 +205,11 @@ class HudConfig:
 
     max_lives: int = 3
     game_over_duration: float = 2.0
-    touch_hints: TouchHintsConfig = field(default_factory=TouchHintsConfig)
+    touch_hints: TouchZoneGuidesConfig = field(default_factory=TouchZoneGuidesConfig)
 
 
 @dataclass(frozen=True)
-class MenuText:
+class StartMenuText:
     """Words shown on the start menu."""
 
     title: str = "SELECT A DIFFICULTY:"
@@ -225,7 +222,7 @@ class MenuText:
 
 
 @dataclass(frozen=True)
-class ReadyText:
+class LobbyReadyStatusText:
     """Status lines once both players are in the lobby, by who has readied up.
 
     Both players readying up starts the race, at the host's difficulty.
@@ -237,7 +234,7 @@ class ReadyText:
 
 
 @dataclass(frozen=True)
-class LobbyText:
+class LobbyStatusText:
     """Status lines shown under the difficulties in two-player mode."""
 
     join_code: str = "JOIN CODE: {code}"
@@ -246,11 +243,11 @@ class LobbyText:
     waiting: str = "Waiting for the other player"
     racing: str = "Waiting for the other player to finish their run"
     error: str = "No connection: switch to 1 PLAYER and back to retry"
-    ready: ReadyText = field(default_factory=ReadyText)
+    ready: LobbyReadyStatusText = field(default_factory=LobbyReadyStatusText)
 
 
 @dataclass(frozen=True)
-class LobbyButtonText:
+class LobbyButtonLabels:
     """Labels of the two-player buttons under the lobby status line."""
 
     ready_up: str = "READY UP"
@@ -275,7 +272,7 @@ class ButtonRowStyle:
 
 
 @dataclass(frozen=True)
-class MenuLayout:
+class StartMenuLayout:
     """Where the start menu draws, on a 1280x720 screen.
 
     Everything sits on the dark upper half (the ground starts at y=360). In
@@ -296,14 +293,9 @@ class MenuLayout:
     controls_y: int = 302
     status_y: int = 258
 
-    @property
-    def highlight_color(self) -> tuple[int, int, int]:
-        """Fill colour of the selected difficulty."""
-        return self.difficulties.highlight_color
-
 
 @dataclass(frozen=True)
-class MenuKeys:
+class StartMenuKeyBindings:
     """Keyboard bindings for the start menu."""
 
     previous: tuple[int, ...] = (pygame.K_LEFT, pygame.K_UP, pygame.K_a, pygame.K_w)
@@ -315,7 +307,7 @@ class MenuKeys:
 
 
 @dataclass(frozen=True)
-class JoinCode:
+class JoinCodeFormat:
     """What a join code looks like. Must match web/src/multiplayer/joinCode.ts."""
 
     alphabet: str = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
@@ -323,7 +315,7 @@ class JoinCode:
 
 
 @dataclass(frozen=True)
-class JoinPadText:
+class JoinCodePadText:
     """Words on the join-code pad."""
 
     title: str = "ENTER YOUR FRIEND'S JOIN CODE"
@@ -334,7 +326,7 @@ class JoinPadText:
 
 
 @dataclass(frozen=True)
-class JoinPadLayout:
+class JoinCodePadLayout:
     """Where the join-code pad draws: a dimmed overlay over the whole screen.
 
     keys is the first row of character keys; each next row is row_step lower.
@@ -354,7 +346,7 @@ class JoinPadLayout:
 
 
 @dataclass(frozen=True)
-class JoinPadKeys:
+class JoinCodePadKeyBindings:
     """Keyboard bindings for the join-code pad (characters are typed directly)."""
 
     delete: tuple[int, ...] = (pygame.K_BACKSPACE, pygame.K_DELETE)
@@ -363,29 +355,29 @@ class JoinPadKeys:
 
 
 @dataclass(frozen=True)
-class JoinPadConfig:
+class JoinCodePadConfig:
     """The join-code pad: the code's format, its words, layout and keys."""
 
-    code: JoinCode = field(default_factory=JoinCode)
-    text: JoinPadText = field(default_factory=JoinPadText)
-    layout: JoinPadLayout = field(default_factory=JoinPadLayout)
-    keys: JoinPadKeys = field(default_factory=JoinPadKeys)
+    code: JoinCodeFormat = field(default_factory=JoinCodeFormat)
+    text: JoinCodePadText = field(default_factory=JoinCodePadText)
+    layout: JoinCodePadLayout = field(default_factory=JoinCodePadLayout)
+    keys: JoinCodePadKeyBindings = field(default_factory=JoinCodePadKeyBindings)
 
 
 @dataclass(frozen=True)
-class MenuConfig:
+class StartMenuConfig:
     """Everything the start menu needs: its text, layout and keys."""
 
-    text: MenuText = field(default_factory=MenuText)
-    lobby: LobbyText = field(default_factory=LobbyText)
-    lobby_buttons: LobbyButtonText = field(default_factory=LobbyButtonText)
-    layout: MenuLayout = field(default_factory=MenuLayout)
-    keys: MenuKeys = field(default_factory=MenuKeys)
-    join_pad: JoinPadConfig = field(default_factory=JoinPadConfig)
+    text: StartMenuText = field(default_factory=StartMenuText)
+    lobby: LobbyStatusText = field(default_factory=LobbyStatusText)
+    lobby_buttons: LobbyButtonLabels = field(default_factory=LobbyButtonLabels)
+    layout: StartMenuLayout = field(default_factory=StartMenuLayout)
+    keys: StartMenuKeyBindings = field(default_factory=StartMenuKeyBindings)
+    join_pad: JoinCodePadConfig = field(default_factory=JoinCodePadConfig)
 
 
 @dataclass(frozen=True)
-class RivalText:
+class RivalStatusText:
     """Words for the other player's progress during a race."""
 
     waiting: str = "RIVAL: getting ready"
@@ -403,13 +395,13 @@ class RaceResultText:
     lost: str = "YOU LOSE"
     tied: str = "IT'S A TIE!"
 
-    def outcome(self, outcome: RaceOutcome) -> str:
+    def headline_for_outcome(self, outcome: RaceOutcome) -> str:
         """The headline for a race outcome (fields are named after the outcomes)."""
         return getattr(self, outcome.value)
 
 
 @dataclass(frozen=True)
-class GhostConfig:
+class RivalGhostConfig:
     """How the other player's runner (their "ghost") looks in your arena.
 
     follow_rate is how quickly the ghost glides to each new position it hears
@@ -422,10 +414,10 @@ class GhostConfig:
 
 
 @dataclass(frozen=True)
-class RivalConfig:
+class RivalPanelConfig:
     """Where and how the rival's status and the race result are drawn."""
 
-    text: RivalText = field(default_factory=RivalText)
+    text: RivalStatusText = field(default_factory=RivalStatusText)
     result: RaceResultText = field(default_factory=RaceResultText)
     status_topright: tuple[int, int] = (30, 60)
     result_offset_y: int = 30
@@ -434,7 +426,7 @@ class RivalConfig:
 
 
 @dataclass(frozen=True)
-class SkyPalette:
+class BackdropSkyPalette:
     """Colours for the volcano sky, darkest (top) to the glowing horizon."""
 
     bands: tuple[tuple[int, int, int], ...] = (
@@ -454,7 +446,7 @@ class SkyPalette:
 
 
 @dataclass(frozen=True)
-class GroundPalette:
+class BackdropGroundPalette:
     """Colours for the cratered ash ground."""
 
     base: tuple[int, int, int] = (152, 130, 112)
@@ -467,7 +459,7 @@ class GroundPalette:
 
 
 @dataclass(frozen=True)
-class BackgroundConfig:
+class VolcanoBackdropConfig:
     """The 8-bit volcano backdrop: painted at 1/pixel_scale size, then scaled up.
 
     text_area (x, y, width, height on the full-size screen) is where the menu
@@ -479,5 +471,5 @@ class BackgroundConfig:
     seed: int = 11
     crater_count: int = 12
     text_area: tuple[int, int, int, int] = (180, 16, 920, 334)
-    sky: SkyPalette = field(default_factory=SkyPalette)
-    ground: GroundPalette = field(default_factory=GroundPalette)
+    sky: BackdropSkyPalette = field(default_factory=BackdropSkyPalette)
+    ground: BackdropGroundPalette = field(default_factory=BackdropGroundPalette)

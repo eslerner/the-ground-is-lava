@@ -9,8 +9,8 @@ os.environ["SDL_VIDEODRIVER"] = "dummy"
 import pygame
 import pytest
 
-from config.configs import load_config
-from config.data_structs import PageStorageKey
+from config.configs import load_game_config
+from config.data_structs import WebPageStorageKey
 
 
 class FakePage:
@@ -20,17 +20,17 @@ class FakePage:
         self.posted: list[dict] = []
         self.storage: dict[str, str] = {}
 
-    def post(self, payload: str) -> None:
+    def post_json_message(self, payload: str) -> None:
         """Keep each message the game posts, decoded."""
         self.posted.append(json.loads(payload))
 
-    def read(self, key: str) -> str | None:
+    def read_session_storage(self, key: str) -> str | None:
         """Serve what the page stored under key."""
         return self.storage.get(key)
 
     def set_lobby(self, **snapshot) -> None:
         """Store a lobby snapshot, as the page's session would."""
-        self.storage[PageStorageKey.LOBBY] = json.dumps(snapshot)
+        self.storage[WebPageStorageKey.LOBBY] = json.dumps(snapshot)
 
 
 @pytest.fixture(name="page")
@@ -45,4 +45,4 @@ def fixture_config() -> dict:
     pygame.init()
     pygame.display.set_mode((1280, 720))  # also needed for .convert_alpha()
     pygame.event.clear()
-    return load_config()
+    return load_game_config()

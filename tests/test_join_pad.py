@@ -3,46 +3,46 @@
 import pygame
 import pytest
 
-from config.configs import JoinPadConfig
+from config.configs import JoinCodePadConfig
 from tests.events import click, key, tap, typed
-from ui.join_pad import JoinPad
+from ui.join_pad import JoinCodePad
 
 WIDTH = 1280
 
 
 @pytest.fixture(name="pad")
-def fixture_pad(config) -> JoinPad:
+def fixture_pad(config) -> JoinCodePad:
     """An open join pad."""
     del config  # only needed to start pygame
-    pad = JoinPad()
-    pad.open()
+    pad = JoinCodePad()
+    pad.open_with_empty_code()
     return pad
 
 
-def _key_center(pad: JoinPad, label: str):
+def _key_center(pad: JoinCodePad, label: str):
     for row in pad.key_rows:
         if label in row.labels:
-            return row.rects(WIDTH)[row.labels.index(label)].center
+            return row.button_rects(WIDTH)[row.labels.index(label)].center
     raise AssertionError(label)
 
 
-def _action_center(pad: JoinPad, index: int):
-    return pad.actions.rects(WIDTH)[index].center
+def _action_center(pad: JoinCodePad, index: int):
+    return pad.actions.button_rects(WIDTH)[index].center
 
 
 def test_has_a_key_for_every_character_and_delete(pad):
     """Every character of the alphabet, then DEL, in rows of eight."""
     labels = [label for row in pad.key_rows for label in row.labels]
-    assert labels == [*JoinPadConfig().code.alphabet, "DEL"]
+    assert labels == [*JoinCodePadConfig().code.alphabet, "DEL"]
     assert all(len(row.labels) <= 8 for row in pad.key_rows)
-    tops = [row.rects(WIDTH)[0].top for row in pad.key_rows]
+    tops = [row.button_rects(WIDTH)[0].top for row in pad.key_rows]
     assert tops == sorted(tops) and len(set(tops)) == len(tops)
 
 
 def test_opening_starts_with_an_empty_code(pad):
     """Each time the pad opens, the code starts empty."""
     pad.code = "ABC"
-    pad.open()
+    pad.open_with_empty_code()
     assert pad.code == "" and pad.is_open
 
 
@@ -52,7 +52,7 @@ def test_tapping_keys_enters_the_code(pad, press):
     for char in "ABC2345":
         pad.handle_event(press(_key_center(pad, char)))
     assert pad.code == "ABC234"
-    assert pad.complete
+    assert pad.is_code_complete
     pad.handle_event(press(_key_center(pad, "DEL")))
     assert pad.code == "ABC23"
 
@@ -113,9 +113,9 @@ def test_draw_dims_the_screen_and_greys_out_unusable_keys(pad):
     pad.draw(screen)
     assert _color(screen, (5, 5))[0] < 60
     grey = tuple(pygame.Color("gray45"))[:3]
-    del_rect = pad.key_rows[-1].rects(WIDTH)[-1]
-    join_rect = pad.actions.rects(WIDTH)[0]
-    a_rect = pad.key_rows[0].rects(WIDTH)[0]
+    del_rect = pad.key_rows[-1].button_rects(WIDTH)[-1]
+    join_rect = pad.actions.button_rects(WIDTH)[0]
+    a_rect = pad.key_rows[0].button_rects(WIDTH)[0]
     assert _color(screen, (del_rect.left + 1, del_rect.centery)) == grey
     assert _color(screen, (join_rect.left + 1, join_rect.centery)) == grey
     assert _color(screen, (a_rect.left + 1, a_rect.centery)) == (255, 255, 255)
@@ -126,7 +126,7 @@ def test_full_code_lights_up_join(pad):
     pad.code = "ABC234"
     screen = pygame.display.get_surface()
     pad.draw(screen)
-    join_rect = pad.actions.rects(WIDTH)[0]
+    join_rect = pad.actions.button_rects(WIDTH)[0]
     assert _color(screen, (join_rect.left + 10, join_rect.centery)) == (
         pad.config.layout.actions.highlight_color
     )

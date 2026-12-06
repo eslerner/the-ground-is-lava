@@ -8,18 +8,18 @@ from dataclasses import dataclass
 
 import pygame
 
-from config.data_structs import PointerPhase
+from config.data_structs import PointerEventPhase
 
 
 @dataclass
-class Pointer:
+class MobileTouchPointer:
     """A finger (or mouse button) currently held on the screen."""
 
     start_x: float
     x: float
 
 
-class TouchControls:
+class MobileTouchControls:
     """Turns touches into a movement direction (left-half drag) and jumps.
 
     Positions are normalized to 0..1 across the screen width, so the drag
@@ -37,16 +37,16 @@ class TouchControls:
         self.enabled = enabled
         self.drag_threshold = drag_threshold
         self.jump_zone_start = jump_zone_start
-        self._pointers: dict[object, Pointer] = {}
+        self._pointers: dict[object, MobileTouchPointer] = {}
         self._drag_id: object | None = None
 
-    def reset(self) -> None:
+    def release_all_pointers(self) -> None:
         """Forget all held fingers."""
         self._pointers.clear()
         self._drag_id = None
 
     @property
-    def move_dir(self) -> int:
+    def steering_direction(self) -> int:
         """Return -1 (left), 1 (right), or 0 based on the steering finger."""
         pointer = self._pointers.get(self._drag_id)
         if pointer is None:
@@ -56,30 +56,30 @@ class TouchControls:
             return 0
         return 1 if offset > 0 else -1
 
-    def is_jump_zone(self, x: float) -> bool:
+    def is_in_jump_zone(self, x: float) -> bool:
         """Return True if a normalized x position is in the jump half."""
         return x >= self.jump_zone_start
 
-    def handle_event(self, event: pygame.event.Event) -> bool:
+    def handle_touch_event_and_detect_jump(self, event: pygame.event.Event) -> bool:
         """Track a touch event. Return True when a finger lands in the jump zone."""
-        phase = self.pointer_phase(event.type)
-        pointer_id, x = self._read_pointer(event, phase)
+        phase = self.classify_pointer_event(event.type)
+        pointer_id, x = self._read_pointer_id_and_normalized_x(event, phase)
         if pointer_id is None:
             return False
 
-        if phase == PointerPhase.PRESS:
-            if self.is_jump_zone(x):
+        if phase == PointerEventPhase.PRESS:
+            if self.is_in_jump_zone(x):
                 # Jump now. The finger isn't tracked: it never steers, and its
                 # motion/release are ignored like any unknown pointer.
                 return True
-            self._pointers[pointer_id] = Pointer(start_x=x, x=x)
+            self._pointers[pointer_id] = MobileTouchPointer(start_x=x, x=x)
             return False
 
         pointer = self._pointers.get(pointer_id)
         if pointer is None:  # a jump finger, or the release of the start tap
             return False
 
-        if phase == PointerPhase.MOTION:
+        if phase == PointerEventPhase.MOTION:
             pointer.x = x
             dragged = abs(x - pointer.start_x) >= self.drag_threshold
             if dragged and self._drag_id is None:
@@ -93,15 +93,15 @@ class TouchControls:
         return False
 
     @staticmethod
-    def pointer_phase(event_type: int) -> PointerPhase | None:
+    def classify_pointer_event(event_type: int) -> PointerEventPhase | None:
         """Classify a finger or mouse event; None for anything else."""
         match event_type:
             case pygame.FINGERDOWN | pygame.MOUSEBUTTONDOWN:
-                return PointerPhase.PRESS
+                return PointerEventPhase.PRESS
             case pygame.FINGERMOTION | pygame.MOUSEMOTION:
-                return PointerPhase.MOTION
+                return PointerEventPhase.MOTION
             case pygame.FINGERUP | pygame.MOUSEBUTTONUP:
-                return PointerPhase.RELEASE
+                return PointerEventPhase.RELEASE
         return None
 
     @staticmethod
@@ -109,8 +109,8 @@ class TouchControls:
         """Return True for finger events (as opposed to mouse events)."""
         return event_type in (pygame.FINGERDOWN, pygame.FINGERMOTION, pygame.FINGERUP)
 
-    def _read_pointer(
-        self, event: pygame.event.Event, phase: PointerPhase | None
+    def _read_pointer_id_and_normalized_x(
+        self, event: pygame.event.Event, phase: PointerEventPhase | None
     ) -> tuple[object, float]:
         """Return (pointer id, normalized x) for touch events, else (None, 0)."""
         if phase is not None:

@@ -7,9 +7,9 @@ os.environ["SDL_VIDEODRIVER"] = "dummy"
 
 import pygame  # pylint: disable=wrong-import-position
 
-from src.config.configs import load_config  # pylint: disable=wrong-import-position
+from src.config.configs import load_game_config  # pylint: disable=wrong-import-position
 from src.entities.player import Player  # pylint: disable=wrong-import-position
-from src.main import clamp_to_bounds  # pylint: disable=wrong-import-position
+from src.main import keep_player_inside_arena  # pylint: disable=wrong-import-position
 
 
 def _setup_test_env() -> tuple[Player, float, float]:
@@ -17,7 +17,7 @@ def _setup_test_env() -> tuple[Player, float, float]:
     pygame.init()
     pygame.display.set_mode((1, 1))
 
-    config = load_config()
+    config = load_game_config()
     arena_width = float(config["screen_width"])
     arena_height = float(config["screen_height"])
 
@@ -32,7 +32,7 @@ def test_clamp_to_bounds_left_edge():
 
     # Move player far past the left edge
     player.pos.x = -50.0
-    clamp_to_bounds(player, arena_width)
+    keep_player_inside_arena(player, arena_width)
 
     assert player.pos.x == radius, "Player X should clamp to radius at the left edge"
 
@@ -44,7 +44,7 @@ def test_clamp_to_bounds_right_edge():
 
     # Move player far past the right edge
     player.pos.x = arena_width + 100.0
-    clamp_to_bounds(player, arena_width)
+    keep_player_inside_arena(player, arena_width)
 
     assert (
         player.pos.x == arena_width - radius
@@ -57,6 +57,6 @@ def test_clamp_to_bounds_within_arena():
     valid_x = arena_width * 0.35
 
     player.pos.x = valid_x
-    clamp_to_bounds(player, arena_width)
+    keep_player_inside_arena(player, arena_width)
 
     assert player.pos.x == valid_x, "Valid X coordinate should not be altered"

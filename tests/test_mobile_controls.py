@@ -9,9 +9,9 @@ os.environ["SDL_VIDEODRIVER"] = "dummy"
 import pygame
 import pytest
 
-from config.data_structs import Difficulty, StateKeys
-from controls.event_handler import handle_events
-from entities.lava import LavaLane, create_lanes
+from config.data_structs import Difficulty, GameStateKey
+from controls.event_handler import process_pygame_events
+from entities.lava import GroundLavaLane, create_ground_lava_lanes
 from entities.player import Player
 from ui.difficulty_menu import DifficultyMenu
 from ui.start_screen import StartScreen
@@ -41,19 +41,21 @@ def _make_player(config: dict, *, is_mobile: bool) -> Player:
 
 
 def _post_and_handle(
-    state: dict, player: Player, lanes: list[LavaLane], *events
+    state: dict, player: Player, lanes: list[GroundLavaLane], *events
 ) -> None:
     pygame.event.clear()
     for event in events:
         pygame.event.post(event)
-    handle_events(state, player, lanes, StartScreen())
+    process_pygame_events(state, player, lanes, StartScreen())
 
 
 def _button_center(difficulty: Difficulty) -> tuple[int, int]:
     """Screen centre of a difficulty button on the 1280x720 test display."""
     menu = DifficultyMenu()
     index = menu.options.index(difficulty)
-    return menu.button_rects(pygame.display.get_surface().get_size())[index].center
+    return menu.buttons.button_rects(pygame.display.get_surface().get_width())[
+        index
+    ].center
 
 
 def _tap_button(difficulty: Difficulty, finger_id: int = 0) -> pygame.event.Event:
@@ -73,29 +75,29 @@ def _click_button(difficulty: Difficulty, *, touch: bool = False):
 
 
 def _state(phase: str) -> dict:
-    return {StateKeys.RUNNING: True, StateKeys.DT: 0.0, "phase": phase}
+    return {GameStateKey.RUNNING: True, GameStateKey.DT: 0.0, "phase": phase}
 
 
 def test_mobile_touch_on_right_jumps_on_press(config):
     """On mobile, a finger landing on the right half jumps right away."""
     player = _make_player(config, is_mobile=True)
-    player.handle_event(_finger_down(0.8))
-    assert player.jump.is_jumping, "No waiting for the finger to lift"
+    player.handle_gameplay_input(_finger_down(0.8))
+    assert player.jump_state.is_jumping, "No waiting for the finger to lift"
 
 
 def test_mobile_touch_on_left_does_not_jump(config):
     """The left half is for moving, so touching it never jumps."""
     player = _make_player(config, is_mobile=True)
-    player.handle_event(_finger_down(0.2))
-    player.handle_event(_finger(pygame.FINGERUP, 0.2))
-    assert not player.jump.is_jumping
+    player.handle_gameplay_input(_finger_down(0.2))
+    player.handle_gameplay_input(_finger(pygame.FINGERUP, 0.2))
+    assert not player.jump_state.is_jumping
 
 
 def test_mobile_mouse_press_makes_player_jump(config):
     """If the browser only sends mouse events for touches, a press still jumps."""
     player = _make_player(config, is_mobile=True)
-    player.handle_event(_mouse_click(x=1000))
-    assert player.jump.is_jumping
+    player.handle_gameplay_input(_mouse_click(x=1000))
+    assert player.jump_state.is_jumping
 
 
 def test_drag_right_moves_player_right(config, monkeypatch):
@@ -103,13 +105,13 @@ def test_drag_right_moves_player_right(config, monkeypatch):
     monkeypatch.setattr(pygame.key, "get_pressed", _held_keys)
     player = _make_player(config, is_mobile=True)
     start_x = player.pos.x
-    player.handle_event(_finger_down(0.2))
-    player.handle_event(_finger(pygame.FINGERMOTION, 0.3))
+    player.handle_gameplay_input(_finger_down(0.2))
+    player.handle_gameplay_input(_finger(pygame.FINGERMOTION, 0.3))
     player.update(0.1)
     assert player.pos.x > start_x
 
-    player.handle_event(_finger(pygame.FINGERUP, 0.3))
-    assert not player.jump.is_jumping, "Dragging never jumps"
+    player.handle_gameplay_input(_finger(pygame.FINGERUP, 0.3))
+    assert not player.jump_state.is_jumping, "Dragging never jumps"
     moved_x = player.pos.x
     player.update(0.1)
     assert player.pos.x == moved_x, "Player stops when the finger lifts"
@@ -120,8 +122,8 @@ def test_drag_left_moves_player_left(config, monkeypatch):
     monkeypatch.setattr(pygame.key, "get_pressed", _held_keys)
     player = _make_player(config, is_mobile=True)
     start_x = player.pos.x
-    player.handle_event(_finger_down(0.3))
-    player.handle_event(_finger(pygame.FINGERMOTION, 0.2))
+    player.handle_gameplay_input(_finger_down(0.3))
+    player.handle_gameplay_input(_finger(pygame.FINGERMOTION, 0.2))
     player.update(0.1)
     assert player.pos.x < start_x
 
@@ -131,10 +133,10 @@ def test_mouse_drag_moves_player_on_mobile(config, monkeypatch):
     monkeypatch.setattr(pygame.key, "get_pressed", _held_keys)
     player = _make_player(config, is_mobile=True)
     start_x = player.pos.x
-    player.handle_event(
+    player.handle_gameplay_input(
         pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=(400, 360))
     )
-    player.handle_event(
+    player.handle_gameplay_input(
         pygame.event.Event(pygame.MOUSEMOTION, pos=(200, 360), buttons=(1, 0, 0))
     )
     player.update(0.1)
@@ -146,10 +148,10 @@ def test_desktop_mouse_drag_does_not_move(config, monkeypatch):
     monkeypatch.setattr(pygame.key, "get_pressed", _held_keys)
     player = _make_player(config, is_mobile=False)
     start_x = player.pos.x
-    player.handle_event(
+    player.handle_gameplay_input(
         pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=(640, 360))
     )
-    player.handle_event(
+    player.handle_gameplay_input(
         pygame.event.Event(pygame.MOUSEMOTION, pos=(1000, 360), buttons=(1, 0, 0))
     )
     player.update(0.1)
@@ -161,10 +163,10 @@ def test_second_finger_jumps_while_dragging(config, monkeypatch):
     monkeypatch.setattr(pygame.key, "get_pressed", _held_keys)
     player = _make_player(config, is_mobile=True)
     start_x = player.pos.x
-    player.handle_event(_finger_down(0.2, finger_id=0))
-    player.handle_event(_finger(pygame.FINGERMOTION, 0.3, finger_id=0))
-    player.handle_event(_finger_down(0.8, finger_id=1))
-    assert player.jump.is_jumping
+    player.handle_gameplay_input(_finger_down(0.2, finger_id=0))
+    player.handle_gameplay_input(_finger(pygame.FINGERMOTION, 0.3, finger_id=0))
+    player.handle_gameplay_input(_finger_down(0.8, finger_id=1))
+    assert player.jump_state.is_jumping
     player.update(0.1)
     assert player.pos.x > start_x
 
@@ -173,10 +175,10 @@ def test_finger_lifted_while_hurt_stops_movement(config, monkeypatch):
     """Lifting a finger during the hurt flash doesn't leave the player moving."""
     monkeypatch.setattr(pygame.key, "get_pressed", _held_keys)
     player = _make_player(config, is_mobile=True)
-    player.handle_event(_finger_down(0.2))
-    player.handle_event(_finger(pygame.FINGERMOTION, 0.4))
-    player.take_hit()
-    player.handle_event(_finger(pygame.FINGERUP, 0.4))
+    player.handle_gameplay_input(_finger_down(0.2))
+    player.handle_gameplay_input(_finger(pygame.FINGERMOTION, 0.4))
+    player.lose_life_and_respawn()
+    player.handle_gameplay_input(_finger(pygame.FINGERUP, 0.4))
     player.hurt_state.is_hurt = False
 
     start_x = player.pos.x
@@ -187,19 +189,19 @@ def test_finger_lifted_while_hurt_stops_movement(config, monkeypatch):
 def test_finger_touch_switches_desktop_player_to_mobile(config):
     """If detection missed a phone, the first touch switches to mobile and jumps."""
     player = _make_player(config, is_mobile=False)
-    player.handle_event(_finger_down(0.8))
+    player.handle_gameplay_input(_finger_down(0.8))
     assert player.is_mobile
     assert player.hud.is_mobile
-    assert player.jump.is_jumping
+    assert player.jump_state.is_jumping
 
 
 def test_desktop_mouse_click_does_not_jump(config):
     """On desktop, clicking the mouse does not jump (W does)."""
     player = _make_player(config, is_mobile=False)
-    player.handle_event(_mouse_click())
-    assert not player.jump.is_jumping
-    player.handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_w))
-    assert player.jump.is_jumping
+    player.handle_gameplay_input(_mouse_click())
+    assert not player.jump_state.is_jumping
+    player.handle_gameplay_input(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_w))
+    assert player.jump_state.is_jumping
 
 
 def test_mobile_player_cannot_crouch(config, monkeypatch):
@@ -207,14 +209,14 @@ def test_mobile_player_cannot_crouch(config, monkeypatch):
     monkeypatch.setattr(pygame.key, "get_pressed", lambda: _held_keys(pygame.K_s))
     player = _make_player(config, is_mobile=True)
     player.update(1 / 60)
-    assert not player.anim.is_crouching
+    assert not player.animation.is_crouching
 
     monkeypatch.setattr(
         pygame.key, "get_pressed", lambda: _held_keys(pygame.K_s, pygame.K_d)
     )
     start_x = player.pos.x
     player.update(1 / 60)
-    assert not player.anim.is_crouching
+    assert not player.animation.is_crouching
     assert player.pos.x > start_x
 
 
@@ -223,7 +225,7 @@ def test_desktop_player_can_still_crouch(config, monkeypatch):
     monkeypatch.setattr(pygame.key, "get_pressed", lambda: _held_keys(pygame.K_s))
     player = _make_player(config, is_mobile=False)
     player.update(1 / 60)
-    assert player.anim.is_crouching
+    assert player.animation.is_crouching
 
 
 def test_crouching_player_can_move_slower(config, monkeypatch):
@@ -238,7 +240,7 @@ def test_crouching_player_can_move_slower(config, monkeypatch):
     player.update(0.1)
     assert player.is_crouching
     assert player.pos.x == pytest.approx(start_x + speed * 0.1)
-    assert player.anim.facing_right
+    assert player.animation.facing_right
 
     monkeypatch.setattr(
         pygame.key, "get_pressed", lambda: _held_keys(pygame.K_s, pygame.K_a)
@@ -247,13 +249,13 @@ def test_crouching_player_can_move_slower(config, monkeypatch):
     player.update(0.1)
     assert player.is_crouching
     assert player.pos.x == pytest.approx(start_x - speed * 0.1)
-    assert not player.anim.facing_right
+    assert not player.animation.facing_right
 
 
 def test_tap_on_difficulty_starts_game_on_mobile(config):
     """Tapping a difficulty button on the start screen begins the game."""
     player = _make_player(config, is_mobile=True)
-    lanes = create_lanes(1280, 500.0, config)
+    lanes = create_ground_lava_lanes(1280, 500.0, config)
     state = _state("START")
     _post_and_handle(state, player, lanes, _click_button(Difficulty.EASY))
     assert state["phase"] == "PLAYING"
@@ -263,7 +265,7 @@ def test_tap_on_difficulty_starts_game_on_mobile(config):
 def test_first_touch_on_difficulty_enables_mobile_and_starts(config):
     """A finger on a difficulty button switches to mobile mode and starts."""
     player = _make_player(config, is_mobile=False)
-    lanes = create_lanes(1280, 500.0, config)
+    lanes = create_ground_lava_lanes(1280, 500.0, config)
     state = _state("START")
     _post_and_handle(state, player, lanes, _tap_button(Difficulty.MID))
     assert player.is_mobile
@@ -273,7 +275,7 @@ def test_first_touch_on_difficulty_enables_mobile_and_starts(config):
 def test_tap_outside_buttons_does_not_start(config):
     """Tapping empty space on the start screen does nothing."""
     player = _make_player(config, is_mobile=True)
-    lanes = create_lanes(1280, 500.0, config)
+    lanes = create_ground_lava_lanes(1280, 500.0, config)
     state = _state("START")
     _post_and_handle(state, player, lanes, _finger_down(0.5))
     assert state["phase"] == "START"
@@ -283,7 +285,7 @@ def test_tap_outside_buttons_does_not_start(config):
 def test_starting_tap_does_not_also_jump(config):
     """The whole tap that picks HARD (on the jump half) never makes the player jump."""
     player = _make_player(config, is_mobile=True)
-    lanes = create_lanes(1280, 500.0, config)
+    lanes = create_ground_lava_lanes(1280, 500.0, config)
     state = _state("START")
     hard_x = _button_center(Difficulty.HARD)[0] / 1280
     assert hard_x > 0.5, "HARD sits on the jump half, so this tests the hand-off"
@@ -296,13 +298,13 @@ def test_starting_tap_does_not_also_jump(config):
         _finger(pygame.FINGERUP, hard_x),
     )
     assert state["phase"] == "PLAYING"
-    assert not player.jump.is_jumping
+    assert not player.jump_state.is_jumping
 
 
 def test_desktop_click_on_difficulty_starts_game(config):
     """On desktop, clicking a difficulty button also starts the game."""
     player = _make_player(config, is_mobile=False)
-    lanes = create_lanes(1280, 500.0, config)
+    lanes = create_ground_lava_lanes(1280, 500.0, config)
     state = _state("START")
     _post_and_handle(state, player, lanes, _mouse_click(x=10))
     assert state["phase"] == "START", "A click away from the buttons does nothing"
@@ -314,10 +316,10 @@ def test_desktop_click_on_difficulty_starts_game(config):
 def test_tap_restarts_after_game_over(config):
     """Picking a difficulty restarts after Game Over, but only once the fade ends."""
     player = _make_player(config, is_mobile=True)
-    lanes = create_lanes(1280, 500.0, config)
+    lanes = create_ground_lava_lanes(1280, 500.0, config)
     state = _state("GAME_OVER")
     player.hud.lives = 0
-    player.hud.trigger_game_over()
+    player.hud.start_game_over_fade()
 
     _post_and_handle(state, player, lanes, _tap_button(Difficulty.MID))
     assert state["phase"] == "GAME_OVER"
@@ -331,9 +333,9 @@ def test_tap_restarts_after_game_over(config):
 def test_jump_touch_while_hurt_is_ignored(config):
     """Touching the jump zone during the hurt flash does nothing."""
     player = _make_player(config, is_mobile=True)
-    player.take_hit()
-    player.handle_event(_finger_down(0.8))
-    assert not player.jump.is_jumping
+    player.lose_life_and_respawn()
+    player.handle_gameplay_input(_finger_down(0.8))
+    assert not player.jump_state.is_jumping
 
 
 def test_mobile_play_screen_shows_touch_guides(config):
@@ -342,15 +344,17 @@ def test_mobile_play_screen_shows_touch_guides(config):
     screen = pygame.display.get_surface()
 
     screen.fill((0, 0, 0))
-    player.hud.draw_overlay(screen, "PLAYING")
+    player.hud.draw_touch_guides_or_game_over_title(screen, "PLAYING")
     hints = player.hud.touch_hints.config
     inset = hints.jump_button_radius + hints.margin
     # Right-most edge of the jump button's ring, level with its centre.
     ring = (screen.get_width() - hints.margin - 2, screen.get_height() - inset)
     assert screen.get_at(ring) != (0, 0, 0, 255)
 
-    overlay = player.hud.touch_hints.overlay(screen.get_size())
-    assert player.hud.touch_hints.overlay(screen.get_size()) is overlay, "Cached"
+    overlay = player.hud.touch_hints.cached_overlay_for_size(screen.get_size())
+    assert (
+        player.hud.touch_hints.cached_overlay_for_size(screen.get_size()) is overlay
+    ), "Cached"
 
 
 def test_desktop_play_screen_has_no_touch_guides(config):
@@ -358,7 +362,7 @@ def test_desktop_play_screen_has_no_touch_guides(config):
     player = _make_player(config, is_mobile=False)
     screen = pygame.display.get_surface()
     screen.fill((0, 0, 0))
-    player.hud.draw_overlay(screen, "PLAYING")
+    player.hud.draw_touch_guides_or_game_over_title(screen, "PLAYING")
     assert (
         pygame.mask.from_threshold(screen, (0, 0, 0), (1, 1, 1, 255)).count()
         == screen.get_width() * screen.get_height()

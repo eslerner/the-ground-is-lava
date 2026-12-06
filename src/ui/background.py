@@ -9,40 +9,34 @@ import random
 
 import pygame
 
-from config.configs import BackgroundConfig
+from config.configs import VolcanoBackdropConfig
 
 
-class Background:
+class VolcanoBackdrop:  # pylint: disable=too-few-public-methods
     """A pre-rendered scene, blitted under everything else each frame."""
 
     def __init__(
         self,
         size: tuple[int, int],
         horizon_y: int,
-        config: BackgroundConfig | None = None,
+        config: VolcanoBackdropConfig | None = None,
     ) -> None:
-        self.config = config or BackgroundConfig()
+        self.config = config or VolcanoBackdropConfig()
         scale = self.config.pixel_scale
         low_res = (size[0] // scale, size[1] // scale)
-        painter = PixelArtPainter(low_res, horizon_y // scale, self.config)
+        painter = VolcanoBackdropPainter(low_res, horizon_y // scale, self.config)
         self.surface = pygame.transform.scale(painter.paint(), size)
-        self._horizon_y = horizon_y // scale * scale
-
-    @property
-    def horizon_y(self) -> int:
-        """Screen y where the sky meets the ground (snapped to the art grid)."""
-        return self._horizon_y
 
     def draw(self, screen: pygame.Surface) -> None:
         """Draw the scene over the whole screen."""
         screen.blit(self.surface, (0, 0))
 
 
-class PixelArtPainter:
+class VolcanoBackdropPainter:
     """Paints the scene onto a small canvas, one art pixel per canvas pixel."""
 
     def __init__(
-        self, size: tuple[int, int], horizon: int, config: BackgroundConfig
+        self, size: tuple[int, int], horizon: int, config: VolcanoBackdropConfig
     ) -> None:
         self.canvas = pygame.Surface(size)
         self.horizon = horizon

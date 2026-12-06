@@ -13,11 +13,11 @@ import pygame
 import pytest
 
 from controls.device_utils import (
-    browser_window,
+    current_screen_width,
+    get_pygbag_browser_window,
+    get_tap_or_left_click_position,
     is_mobile_user_agent,
-    is_phone_device,
-    press_position,
-    screen_width,
+    is_phone_or_tablet_browser,
 )
 from tests.events import click, key
 
@@ -74,36 +74,42 @@ def test_ipados_desktop_user_agent_with_touch_is_mobile():
 
 def test_not_in_browser_is_never_phone():
     """Desktop (non-emscripten) builds have no browser window and are not mobile."""
-    assert not is_phone_device()
+    assert not is_phone_or_tablet_browser()
 
 
 def test_phone_browser_is_detected():
     """A phone browser window is detected as mobile."""
-    assert is_phone_device(_fake_window(UserAgent.IPHONE, max_touch_points=5))
-    assert is_phone_device(_fake_window(UserAgent.ANDROID, max_touch_points=5))
+    assert is_phone_or_tablet_browser(
+        _fake_window(UserAgent.IPHONE, max_touch_points=5)
+    )
+    assert is_phone_or_tablet_browser(
+        _fake_window(UserAgent.ANDROID, max_touch_points=5)
+    )
 
 
 def test_desktop_browser_is_not_phone():
     """A regular desktop browser with a mouse is not mobile."""
-    assert not is_phone_device(_fake_window(UserAgent.WINDOWS))
+    assert not is_phone_or_tablet_browser(_fake_window(UserAgent.WINDOWS))
 
 
 def test_touchscreen_laptop_is_not_phone():
     """A touch laptop whose primary pointer is a mouse stays in desktop mode."""
     window = _fake_window(UserAgent.WINDOWS, max_touch_points=10, coarse_pointer=False)
-    assert not is_phone_device(window)
+    assert not is_phone_or_tablet_browser(window)
 
 
 def test_touch_first_device_with_unknown_user_agent_is_phone():
     """A touch device whose primary pointer is a finger is mobile."""
     window = _fake_window("SomeBrowser/1.0", max_touch_points=5, coarse_pointer=True)
-    assert is_phone_device(window)
+    assert is_phone_or_tablet_browser(window)
 
 
 def test_bad_browser_values_do_not_crash():
     """Missing navigator or non-numeric touch points fall back to desktop."""
-    assert not is_phone_device(SimpleNamespace())
-    assert not is_phone_device(_fake_window(UserAgent.WINDOWS, max_touch_points="oops"))
+    assert not is_phone_or_tablet_browser(SimpleNamespace())
+    assert not is_phone_or_tablet_browser(
+        _fake_window(UserAgent.WINDOWS, max_touch_points="oops")
+    )
 
 
 # --- Browser window and press positions -----------------------------------------
@@ -111,7 +117,7 @@ def test_bad_browser_values_do_not_crash():
 
 def test_browser_window_is_none_on_desktop():
     """Outside pygbag there is no browser window."""
-    assert browser_window() is None
+    assert get_pygbag_browser_window() is None
 
 
 def test_browser_window_comes_from_pygbag(monkeypatch):
@@ -119,30 +125,30 @@ def test_browser_window_comes_from_pygbag(monkeypatch):
     window = object()
     monkeypatch.setattr(sys, "platform", "emscripten")
     monkeypatch.setitem(sys.modules, "platform", SimpleNamespace(window=window))
-    assert browser_window() is window
+    assert get_pygbag_browser_window() is window
     monkeypatch.setitem(sys.modules, "platform", SimpleNamespace())
-    assert browser_window() is None
+    assert get_pygbag_browser_window() is None
 
 
 @pytest.mark.usefixtures("config")
 def test_finger_press_is_scaled_to_the_screen():
     """Finger positions arrive as 0-1 fractions of the screen."""
     event = pygame.event.Event(pygame.FINGERDOWN, x=0.5, y=0.25, finger_id=0)
-    assert press_position(event) == (640.0, 180.0)
+    assert get_tap_or_left_click_position(event) == (640.0, 180.0)
 
 
 @pytest.mark.usefixtures("config")
 def test_only_real_left_clicks_count():
     """Right clicks and SDL's mouse copy of a tap are not presses."""
-    assert press_position(click((10, 20))) == (10, 20)
-    assert press_position(click((10, 20), button=3)) is None
-    assert press_position(click((10, 20), touch=True)) is None
-    assert press_position(key(pygame.K_a)) is None
+    assert get_tap_or_left_click_position(click((10, 20))) == (10, 20)
+    assert get_tap_or_left_click_position(click((10, 20), button=3)) is None
+    assert get_tap_or_left_click_position(click((10, 20), touch=True)) is None
+    assert get_tap_or_left_click_position(key(pygame.K_a)) is None
 
 
 @pytest.mark.usefixtures("config")
 def test_screen_width(monkeypatch):
     """The display's width, or 0 before there is a display."""
-    assert screen_width() == 1280
+    assert current_screen_width() == 1280
     monkeypatch.setattr(pygame.display, "get_surface", lambda: None)
-    assert screen_width() == 0
+    assert current_screen_width() == 0

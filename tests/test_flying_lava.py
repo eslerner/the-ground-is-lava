@@ -12,12 +12,26 @@ import pytest
 os.environ["SDL_VIDEODRIVER"] = "dummy"
 
 from config.configs import FlyingLavaConfig, PlayerConfig
-from config.data_structs import Difficulty, Direction, FlyerPhase, StateKeys
-from entities.flying_lava import FlyerLane, create_hazards, flight_altitude
-from entities.lava import Lava, LavaLane
+from config.data_structs import (
+    Difficulty,
+    FlyingLavaPhase,
+    GameStateKey,
+    TravelDirection,
+)
+from entities.flying_lava import (
+    FlyingLavaLane,
+    create_all_lava_lanes,
+    flying_lava_bottom_y,
+)
+from entities.lava import GroundLavaLane, LavaCharacter
 from entities.player import Player
-from main import Scene, draw, new_game_state, update
-from ui.background import Background
+from main import (
+    SceneryAndOverlays,
+    create_initial_game_state,
+    draw_game_frame,
+    update_game_frame,
+)
+from ui.background import VolcanoBackdrop
 from ui.start_screen import StartScreen
 
 
@@ -40,11 +54,13 @@ def _setup(
     *,
     x: float = 640.0,
     is_mobile: bool = False,
-) -> tuple[Player, FlyerLane, list[LavaLane]]:
+) -> tuple[Player, FlyingLavaLane, list[GroundLavaLane]]:
     """Player and every hazard lane laid out as in the real game."""
     player_y, ground_y = _game_geometry(config)
     player = Player(x, player_y, config, is_mobile=is_mobile)
-    lanes = create_hazards(1280, ground_y, player.config, config, random.Random(seed))
+    lanes = create_all_lava_lanes(
+        1280, ground_y, player.config, config, random.Random(seed)
+    )
     for lane in lanes:
         lane.set_difficulty(difficulty)
     flyer_lane, *ground = lanes
@@ -65,7 +81,7 @@ def _y_overlap(a: pygame.Rect, b: pygame.Rect) -> int:
 class _FixedDirection(random.Random):
     """An RNG whose choice() always picks one direction (for flyer sides)."""
 
-    def __init__(self, direction: Direction) -> None:
+    def __init__(self, direction: TravelDirection) -> None:
         super().__init__(0)
         self.direction = direction
 
@@ -98,7 +114,7 @@ def test_crouching_lowers_the_top_and_keeps_the_feet(config, monkeypatch):
     assert crouched.height == player.config.crouching_height < standing.height
     assert all(
         frame.get_height() == crouched.height
-        for frame in player.anim.sprites.crouch_right
+        for frame in player.animation.sprites.crouch_right
     )
 
 
@@ -106,7 +122,7 @@ def test_jumping_lifts_the_whole_hitbox(config):
     """A jump raises the hitbox; it doesn't shrink it."""
     player, _, _ = _setup(config)
     standing = player.hitbox()
-    player.jump.z = 30.0
+    player.jump_state.z = 30.0
     assert player.hitbox().bottom == standing.bottom - 30
     assert player.hitbox().height == standing.height
 
@@ -114,8 +130,8 @@ def test_jumping_lifts_the_whole_hitbox(config):
 def test_cannot_crouch_mid_jump(config, monkeypatch):
     """Holding S in the air does nothing until the player lands."""
     player, _, _ = _setup(config)
-    player.jump.trigger()
-    player.jump.update(0.05)
+    player.jump_state.start_jump()
+    player.jump_state.advance_and_check_landed(0.05)
     _crouch(player, monkeypatch)
     assert not player.is_crouching
 
@@ -124,7 +140,7 @@ def test_crouch_ratio_is_configurable(config):
     """player_crouch_ratio sets both the crouch sprite and the crouch hitbox."""
     player = Player(640.0, 478.0, {**config, "player_crouch_ratio": 0.5})
     assert player.config.crouching_height == 40
-    assert player.anim.sprites.crouch_right[0].get_height() == 40
+    assert player.animation.sprites.crouch_right[0].get_height() == 40
 
 
 # --- Flight height --------------------------------------------------------------
@@ -133,7 +149,7 @@ def test_crouch_ratio_is_configurable(config):
 def test_flyer_hits_a_standing_player_and_misses_a_crouching_one(config, monkeypatch):
     """The flyer's bottom edge sits in the band between crouched and standing heads."""
     player, flyer_lane, _ = _setup(config)
-    flyer = flyer_lane.spawn().rect
+    flyer = flyer_lane.launch_flyer().rect
 
     standing = player.hitbox()
     _crouch(player, monkeypatch)
@@ -148,7 +164,7 @@ def test_flight_altitude_is_midway_between_heads(config):
     player_y, _ = _game_geometry(config)
     player_config = PlayerConfig.from_dict(config, 640.0, player_y)
     feet = player_y + player_config.radius
-    bottom = flight_altitude(player_config)
+    bottom = flying_lava_bottom_y(player_config)
     into_standing = bottom - (feet - player_config.standing_height)
     above_crouch = (feet - player_config.crouching_height) - bottom
     assert abs(into_standing - above_crouch) <= 1
@@ -157,14 +173,14 @@ def test_flight_altitude_is_midway_between_heads(config):
 def test_jumping_never_clears_a_flyer(config):
     """At every point of a jump the player is still at flyer height: crouch, don't jump."""
     player, flyer_lane, _ = _setup(config)
-    flyer = flyer_lane.spawn().rect
-    player.jump.trigger()
-    while player.jump.is_jumping:
+    flyer = flyer_lane.launch_flyer().rect
+    player.jump_state.start_jump()
+    while player.jump_state.is_jumping:
         assert _y_overlap(flyer, player.hitbox()) > 0
-        player.jump.update(1 / 60)
+        player.jump_state.advance_and_check_landed(1 / 60)
 
 
-@pytest.mark.parametrize("direction", list(Direction))
+@pytest.mark.parametrize("direction", list(TravelDirection))
 @pytest.mark.parametrize("x", [40.0, 640.0, 1240.0])
 def test_crouching_dodges_a_full_flyer_crossing(config, monkeypatch, direction, x):
     """From either side, at either edge or the middle, crouching lets it pass."""
@@ -172,22 +188,22 @@ def test_crouching_dodges_a_full_flyer_crossing(config, monkeypatch, direction, 
     flyer_lane.rng = _FixedDirection(direction)
     _crouch(player, monkeypatch)
 
-    flyer = flyer_lane.spawn()
+    flyer = flyer_lane.launch_flyer()
     hit = False
-    while not flyer.is_off_screen(1280):
+    while not flyer.has_fully_left_screen(1280):
         flyer.update(1 / 60)
-        hit = hit or flyer.check_collision(player)
+        hit = hit or flyer.hits_player(player)
     assert not hit
 
 
 def test_standing_player_is_hit_by_a_flyer(config):
     """Without crouching, the flyer hits."""
     player, flyer_lane, _ = _setup(config)
-    flyer = flyer_lane.spawn()
+    flyer = flyer_lane.launch_flyer()
     hit = False
-    while not flyer.is_off_screen(1280):
+    while not flyer.has_fully_left_screen(1280):
         flyer.update(1 / 60)
-        hit = hit or flyer.check_collision(player)
+        hit = hit or flyer.hits_player(player)
     assert hit
 
 
@@ -199,7 +215,8 @@ def test_clear_gap_outlasts_a_jump(config):
     player_config = PlayerConfig.from_dict(config)
     for difficulty in Difficulty:
         clear_gap = FlyingLavaConfig.from_dict(config, difficulty).clear_gap
-        assert clear_gap > player_config.jump_airtime
+        jump_airtime = 2 * player_config.jump_power / -player_config.gravity
+        assert clear_gap > jump_airtime
 
 
 def _run(player, flyer_lane, ground, seconds: float):
@@ -246,8 +263,11 @@ def test_ground_lanes_wait_while_a_flyer_is_due(config):
 
     for _ in _run(player, flyer_lane, ground, 0.5):
         pass
-    assert flyer_lane.airspace.phase in (FlyerPhase.WAITING, FlyerPhase.FLYING)
-    assert all(lane.hold_spawns and not lane.lavas for lane in ground)
+    assert flyer_lane.airspace.phase in (
+        FlyingLavaPhase.WAITING,
+        FlyingLavaPhase.FLYING,
+    )
+    assert all(lane.spawns_paused and not lane.lavas for lane in ground)
 
 
 @pytest.mark.parametrize("difficulty", list(Difficulty))
@@ -261,40 +281,42 @@ def test_cycle_returns_ground_lava_after_a_flyer(config, difficulty):
         if not phases or phases[-1] != flyer_lane.airspace.phase:
             phases.append(flyer_lane.airspace.phase)
     assert phases[:4] == [
-        FlyerPhase.WAITING,
-        FlyerPhase.FLYING,
-        FlyerPhase.COOLDOWN,
-        FlyerPhase.GROUND,
+        FlyingLavaPhase.WAITING,
+        FlyingLavaPhase.FLYING,
+        FlyingLavaPhase.COOLDOWN,
+        FlyingLavaPhase.GROUND,
     ]
 
 
-def _bot_step(player: Player, flyer_lane: FlyerLane, ground: list[LavaLane]):
+def _bot_step(player: Player, flyer_lane: FlyingLavaLane, ground: list[GroundLavaLane]):
     """A careful player: crouch for nearby flyers, jump ground lava on time."""
     hitbox = player.hitbox()
     crouch = (
         any(_gap_to(flyer, hitbox) < 120 for flyer in flyer_lane.flyers)
-        and not player.jump.is_jumping
+        and not player.jump_state.is_jumping
     )
 
     peak = player.config.jump_power / -player.config.gravity
     for lava in (lava for lane in ground for lava in lane.lavas):
-        cross_time = (hitbox.width + lava.rect.width) / lava.speed
-        time_to_contact = _gap_to(lava, hitbox) / lava.speed
+        cross_time = (hitbox.width + lava.rect.width) / abs(lava.velocity)
+        time_to_contact = _gap_to(lava, hitbox) / abs(lava.velocity)
         if 0 <= time_to_contact <= peak - cross_time / 2 and not crouch:
-            player.jump.trigger()
+            player.jump_state.start_jump()
     return crouch
 
 
-def _gap_to(lava: Lava, hitbox: pygame.Rect) -> float:
+def _gap_to(lava: LavaCharacter, hitbox: pygame.Rect) -> float:
     """Pixels until the lava's leading edge reaches the hitbox (negative: touching)."""
-    if lava.direction == Direction.LEFT_TO_RIGHT:
+    if lava.direction == TravelDirection.LEFT_TO_RIGHT:
         return hitbox.left - lava.rect.right
     return lava.rect.left - hitbox.right
 
 
 @pytest.mark.parametrize(
     "scenario",
-    list(itertools.product([200.0, 640.0, 1080.0], list(Direction), [0, 1], [0, 1])),
+    list(
+        itertools.product([200.0, 640.0, 1080.0], list(TravelDirection), [0, 1], [0, 1])
+    ),
     ids=lambda s: f"x{int(s[0])}-flyer{s[1].name}-before{s[2]}-after{s[3]}",
 )
 def test_jump_then_crouch_then_jump_is_always_possible(config, monkeypatch, scenario):
@@ -307,7 +329,7 @@ def test_jump_then_crouch_then_jump_is_always_possible(config, monkeypatch, scen
     flyer_lane.rng = _FixedDirection(flyer_from)
     for lane in ground:
         lane.timer.remaining = 999.0  # only the lava this test spawns
-    ground[before].spawn()  # the tallest types come up in HARD's cycle
+    ground[before].spawn_next_lava()  # the tallest types come up in HARD's cycle
     flyer_lane.airspace.next_flyer_in = 0.0  # flyer due straight away
 
     held: set[int] = set()
@@ -326,12 +348,12 @@ def test_jump_then_crouch_then_jump_is_always_possible(config, monkeypatch, scen
         if (
             flyer_seen
             and not after_spawned
-            and flyer_lane.airspace.phase == FlyerPhase.GROUND
+            and flyer_lane.airspace.phase == FlyingLavaPhase.GROUND
         ):
             ground[after].timer.remaining = 0.0  # next ground lava at once
             after_spawned = ground[after].lavas != [] or after_spawned
         assert not any(
-            lane.check_collision(player) for lane in (flyer_lane, *ground)
+            lane.hits_player(player) for lane in (flyer_lane, *ground)
         ), f"Hit at phase {flyer_lane.airspace.phase}"
     assert flyer_seen and after_spawned, "The test got through all three hazards"
 
@@ -345,22 +367,22 @@ def test_no_flyers_on_mobile(config):
     player.pos.y = -10_000
     for _ in _run(player, flyer_lane, ground, 60.0):
         assert not flyer_lane.flyers
-        assert not any(lane.hold_spawns for lane in ground)
+        assert not any(lane.spawns_paused for lane in ground)
 
 
 def test_switching_to_mobile_mid_flight_removes_the_flyer(config):
     """If touch mode starts mid-game, any flyer goes and ground lava is released."""
     player, flyer_lane, ground = _setup(config)
-    flyer_lane.airspace.enter(FlyerPhase.FLYING)
+    flyer_lane.airspace.enter_phase(FlyingLavaPhase.FLYING)
     for lane in ground:
-        lane.hold_spawns = True
-    flyer_lane.spawn()
+        lane.spawns_paused = True
+    flyer_lane.launch_flyer()
 
-    player.enable_mobile_mode()
+    player.switch_to_touch_controls()
     flyer_lane.update(1 / 60, player)
     assert not flyer_lane.flyers
-    assert flyer_lane.airspace.phase == FlyerPhase.GROUND
-    assert not any(lane.hold_spawns for lane in ground)
+    assert flyer_lane.airspace.phase == FlyingLavaPhase.GROUND
+    assert not any(lane.spawns_paused for lane in ground)
 
 
 # --- Game loop ------------------------------------------------------------------
@@ -369,25 +391,25 @@ def test_switching_to_mobile_mid_flight_removes_the_flyer(config):
 def test_flyer_hit_costs_a_life_and_clears_everything(config):
     """Being hit by a flyer works like any lava hit."""
     player, flyer_lane, ground = _setup(config)
-    flyer = flyer_lane.spawn()
+    flyer = flyer_lane.launch_flyer()
     flyer.x = player.pos.x - flyer.rect.width / 2
     flyer.rect.x = int(flyer.x)
-    ground[0].spawn()
-    state = {**new_game_state(), "phase": "PLAYING"}
+    ground[0].spawn_next_lava()
+    state = {**create_initial_game_state(), "phase": "PLAYING"}
 
     lives = player.lives
-    update(state, player, [flyer_lane, *ground], 1280.0)
+    update_game_frame(state, player, [flyer_lane, *ground], 1280.0)
     assert player.lives == lives - 1
     assert not flyer_lane.flyers and not any(lane.lavas for lane in ground)
-    assert flyer_lane.airspace.phase == FlyerPhase.GROUND
+    assert flyer_lane.airspace.phase == FlyingLavaPhase.GROUND
 
 
 def test_flyers_freeze_while_player_is_hurt(config):
     """Like ground lava, flyers stop while the player recovers."""
     player, flyer_lane, _ = _setup(config)
-    flyer = flyer_lane.spawn()
+    flyer = flyer_lane.launch_flyer()
     start = flyer.x
-    player.hurt_state.trigger()
+    player.hurt_state.start_hurt_flash()
     flyer_lane.update(1.0, player)
     assert flyer.x == start
 
@@ -395,25 +417,25 @@ def test_flyers_freeze_while_player_is_hurt(config):
 def test_game_creates_the_flyer_lane_first(config):
     """The flyer lane updates before the ground lanes so its hold applies at once."""
     _, flyer_lane, ground = _setup(config)
-    assert isinstance(flyer_lane, FlyerLane)
-    assert [lane.direction for lane in ground] == list(Direction)
+    assert isinstance(flyer_lane, FlyingLavaLane)
+    assert [lane.direction for lane in ground] == list(TravelDirection)
     assert flyer_lane.ground_lanes == ground
 
 
 def test_flyers_are_drawn_in_front_of_the_player(config):
     """A flyer over the player's head is visible, not hidden behind them."""
     player, flyer_lane, ground = _setup(config)
-    flyer = flyer_lane.spawn()
+    flyer = flyer_lane.launch_flyer()
     flyer.x = player.pos.x - flyer.rect.width / 2
     flyer.rect.x = int(flyer.x)
-    state = {**new_game_state(), StateKeys.DIFFICULTY: Difficulty.HARD}
+    state = {**create_initial_game_state(), GameStateKey.DIFFICULTY: Difficulty.HARD}
     state["phase"] = "PLAYING"
     screen = pygame.display.get_surface()
 
-    scene = Scene(Background(screen.get_size(), 360), StartScreen())
-    draw(screen, state, player, [flyer_lane, *ground], scene)
+    scene = SceneryAndOverlays(VolcanoBackdrop(screen.get_size(), 360), StartScreen())
+    draw_game_frame(screen, state, player, [flyer_lane, *ground], scene)
     point = (flyer.rect.centerx, flyer.rect.bottom - 3)  # body, over the head
-    expected = flyer.anim.get_current_frame().get_at(
+    expected = flyer.animation.get_current_frame().get_at(
         (point[0] - flyer.rect.x, point[1] - flyer.rect.y)
     )
     assert screen.get_at(point)[:3] == expected[:3]
@@ -437,21 +459,21 @@ def test_flyer_settings_fall_back_to_defaults():
 def test_set_difficulty_switches_flyer_settings(config):
     """Choosing a difficulty swaps in its flyer settings and starts over."""
     _, flyer_lane, _ = _setup(config, Difficulty.EASY)
-    flyer_lane.spawn()
+    flyer_lane.launch_flyer()
     flyer_lane.set_difficulty(Difficulty.HARD)
     assert flyer_lane.config == FlyingLavaConfig.from_dict(config, Difficulty.HARD)
     assert not flyer_lane.flyers
-    assert flyer_lane.airspace.phase == FlyerPhase.GROUND
+    assert flyer_lane.airspace.phase == FlyingLavaPhase.GROUND
 
 
 def test_flyer_flaps_and_faces_its_direction(config):
     """Wings move between frames; right-to-left flyers are mirrored."""
     _, flyer_lane, _ = _setup(config)
-    left_path, left_frames = flyer_lane.routes[Direction.LEFT_TO_RIGHT]
-    _, right_frames = flyer_lane.routes[Direction.RIGHT_TO_LEFT]
-    lava_type = flyer_lane.config.lava_type
+    left_path, left_frames = flyer_lane.routes[TravelDirection.LEFT_TO_RIGHT]
+    _, right_frames = flyer_lane.routes[TravelDirection.RIGHT_TO_LEFT]
+    lava_type = flyer_lane.config.as_lava_character_type
 
-    assert left_path.anchor_y == flyer_lane.sky.anchor_y
+    assert left_path.anchor_y == flyer_lane.flight_path.anchor_y
     assert all(f.get_size() == (lava_type.width, lava_type.height) for f in left_frames)
     as_bytes = [pygame.image.tobytes(f, "RGBA") for f in left_frames]
     assert len(set(as_bytes)) > 1, "Wings flap"

@@ -4,22 +4,22 @@ import pygame
 import pytest
 
 from config.data_structs import (
-    Colors,
     Difficulty,
     LobbyButton,
     LobbyPhase,
     LobbyRole,
-    PlayerMode,
+    PlayerCountMode,
+    PygameColorName,
 )
-from network.lobby import Lobby
+from network.lobby import LobbySnapshot
 from tests.events import click, key, tap, typed
 from ui.start_screen import (
-    ChangeMode,
-    CopyInvite,
-    JoinGame,
-    ReadyUp,
-    StartGame,
+    ChangePlayerCountAction,
+    CopyInviteLinkAction,
+    JoinFriendsGameAction,
     StartScreen,
+    StartSoloGameAction,
+    ToggleReadyAction,
 )
 
 WIDTH = 1280
@@ -34,42 +34,46 @@ def fixture_menu(config) -> StartScreen:
 
 def _duo(menu: StartScreen, phase: LobbyPhase = LobbyPhase.WAITING) -> StartScreen:
     menu.handle_event(key(pygame.K_TAB))
-    menu.sync(Lobby(role=LobbyRole.HOST, phase=phase, code="ABC234"))
+    menu.sync_with_lobby(LobbySnapshot(role=LobbyRole.HOST, phase=phase, code="ABC234"))
     return menu
 
 
 def _ready_center(menu: StartScreen):
-    return menu.lobby_panel.buttons.rects(WIDTH)[0].center
+    return menu.lobby_panel.buttons.button_rects(WIDTH)[0].center
 
 
-def _mode_center(menu: StartScreen, mode: PlayerMode):
-    return menu.mode_toggle.rects(WIDTH)[menu.modes.index(mode)].center
+def _mode_center(menu: StartScreen, mode: PlayerCountMode):
+    return menu.mode_toggle.button_rects(WIDTH)[menu.modes.index(mode)].center
 
 
 def test_opens_on_one_player(menu):
     """Nothing changes for players who never touch the toggle."""
-    assert menu.mode is PlayerMode.SOLO
+    assert menu.player_count_mode is PlayerCountMode.SOLO
 
 
 def test_one_player_starts_as_soon_as_a_difficulty_is_picked(menu):
     """1 player keeps the old behaviour: picking a difficulty starts."""
-    assert menu.handle_event(key(pygame.K_1)) == StartGame(Difficulty.EASY)
+    assert menu.handle_event(key(pygame.K_1)) == StartSoloGameAction(Difficulty.EASY)
     assert menu.handle_event(key(pygame.K_LEFT)) is None
 
 
 def test_tab_toggles_between_one_and_two_players(menu):
     """TAB flips the mode, and reports each change."""
-    assert menu.handle_event(key(pygame.K_TAB)) == ChangeMode(PlayerMode.DUO)
-    assert menu.mode is PlayerMode.DUO
-    assert menu.handle_event(key(pygame.K_TAB)) == ChangeMode(PlayerMode.SOLO)
+    assert menu.handle_event(key(pygame.K_TAB)) == ChangePlayerCountAction(
+        PlayerCountMode.DUO
+    )
+    assert menu.player_count_mode is PlayerCountMode.DUO
+    assert menu.handle_event(key(pygame.K_TAB)) == ChangePlayerCountAction(
+        PlayerCountMode.SOLO
+    )
 
 
 @pytest.mark.parametrize("press", [click, tap])
 def test_clicking_or_tapping_the_toggle_picks_a_mode(menu, press):
     """The toggle buttons pick their mode; picking the current one is a no-op."""
-    assert menu.handle_event(press(_mode_center(menu, PlayerMode.SOLO))) is None
-    assert menu.handle_event(press(_mode_center(menu, PlayerMode.DUO))) == (
-        ChangeMode(PlayerMode.DUO)
+    assert menu.handle_event(press(_mode_center(menu, PlayerCountMode.SOLO))) is None
+    assert menu.handle_event(press(_mode_center(menu, PlayerCountMode.DUO))) == (
+        ChangePlayerCountAction(PlayerCountMode.DUO)
     )
 
 
@@ -77,7 +81,7 @@ def test_two_players_picking_a_difficulty_only_selects_it(menu):
     """In 2 player mode a difficulty doesn't start anything by itself."""
     _duo(menu, LobbyPhase.READY)
     assert menu.handle_event(key(pygame.K_3)) is None
-    assert menu.selected is Difficulty.HARD
+    assert menu.selected_difficulty is Difficulty.HARD
 
 
 @pytest.mark.parametrize(
@@ -103,7 +107,7 @@ def test_ready_up_once_both_players_are_in(menu, press, phase):
         "click": click(_ready_center(menu)),
         "tap": tap(_ready_center(menu)),
     }[press]
-    assert menu.handle_event(event) == ReadyUp(True, Difficulty.EASY)
+    assert menu.handle_event(event) == ToggleReadyAction(True, Difficulty.EASY)
 
 
 @pytest.mark.parametrize("press", ["space", "click"])
@@ -111,28 +115,30 @@ def test_pressing_ready_up_again_unreadies(menu, press):
     """Changed your mind? READY! pressed again takes it back."""
     _duo(menu, LobbyPhase.YOU_READY)
     event = key(pygame.K_SPACE) if press == "space" else click(_ready_center(menu))
-    assert menu.handle_event(event) == ReadyUp(False, Difficulty.MID)
+    assert menu.handle_event(event) == ToggleReadyAction(False, Difficulty.MID)
 
 
 def test_joining_a_game_switches_to_two_players(menu):
     """Opening an invite link (guest role) shows the two-player screen."""
-    menu.sync(Lobby(role=LobbyRole.GUEST, phase=LobbyPhase.CONNECTING, code="X"))
-    assert menu.mode is PlayerMode.DUO
+    menu.sync_with_lobby(
+        LobbySnapshot(role=LobbyRole.GUEST, phase=LobbyPhase.CONNECTING, code="X")
+    )
+    assert menu.player_count_mode is PlayerCountMode.DUO
 
 
 def test_a_guest_can_still_switch_back_to_one_player(menu):
     """Only the moment of joining forces 2 players, not every later frame."""
-    guest = Lobby(role=LobbyRole.GUEST, phase=LobbyPhase.READY)
-    menu.sync(guest)
+    guest = LobbySnapshot(role=LobbyRole.GUEST, phase=LobbyPhase.READY)
+    menu.sync_with_lobby(guest)
     menu.handle_event(key(pygame.K_TAB))
-    menu.sync(guest)
-    assert menu.mode is PlayerMode.SOLO
+    menu.sync_with_lobby(guest)
+    assert menu.player_count_mode is PlayerCountMode.SOLO
 
 
 def test_hosting_never_changes_the_mode_by_itself(menu):
     """A host snapshot leaves the toggle as the player set it."""
-    menu.sync(Lobby(role=LobbyRole.HOST, phase=LobbyPhase.WAITING))
-    assert menu.mode is PlayerMode.SOLO
+    menu.sync_with_lobby(LobbySnapshot(role=LobbyRole.HOST, phase=LobbyPhase.WAITING))
+    assert menu.player_count_mode is PlayerCountMode.SOLO
 
 
 def _has_white(screen: pygame.Surface, y: int) -> bool:
@@ -152,7 +158,7 @@ def test_one_player_screen_shows_hints_not_the_lobby(menu):
     layout = menu.config.layout
     assert _has_white(screen, layout.modes.center_y)
     assert _has_white(screen, layout.hint_y)
-    start = menu.lobby_panel.buttons.rects(WIDTH)[0]
+    start = menu.lobby_panel.buttons.button_rects(WIDTH)[0]
     assert _color_at(screen, (start.left + 1, start.centery)) == (0, 0, 0)
 
 
@@ -162,11 +168,11 @@ def test_waiting_screen_greys_out_ready_up(menu):
     screen = pygame.display.get_surface()
     screen.fill((0, 0, 0))
     menu.draw(screen, is_mobile=True)
-    start = menu.lobby_panel.buttons.rects(WIDTH)[0]
+    start = menu.lobby_panel.buttons.button_rects(WIDTH)[0]
     assert _has_white(screen, menu.config.layout.status_y)
     assert (
         _color_at(screen, (start.left + 1, start.centery))
-        == tuple(pygame.Color(Colors.GREY))[:3]
+        == tuple(pygame.Color(PygameColorName.GREY))[:3]
     )
 
 
@@ -176,15 +182,15 @@ def test_ready_button_lights_up_once_you_are_ready(menu):
     screen = pygame.display.get_surface()
     screen.fill((0, 0, 0))
     menu.draw(screen, is_mobile=False)
-    start = menu.lobby_panel.buttons.rects(WIDTH)[0]
+    start = menu.lobby_panel.buttons.button_rects(WIDTH)[0]
     assert (
         _color_at(screen, (start.left + 10, start.centery))
-        == menu.config.layout.highlight_color
+        == menu.config.layout.difficulties.highlight_color
     )
 
 
 def _button_center(menu: StartScreen, button: LobbyButton):
-    return menu.lobby_panel.buttons.rects(WIDTH)[button].center
+    return menu.lobby_panel.buttons.button_rects(WIDTH)[button].center
 
 
 @pytest.mark.parametrize("press", ["button", "key"])
@@ -193,7 +199,7 @@ def test_join_a_game_opens_the_code_pad(menu, press):
     _duo(menu)
     event = click(_button_center(menu, LobbyButton.JOIN))
     menu.handle_event(event if press == "button" else key(pygame.K_j))
-    assert menu.typing
+    assert menu.is_join_pad_open
 
 
 def test_a_typed_code_joins_that_game(menu):
@@ -202,8 +208,8 @@ def test_a_typed_code_joins_that_game(menu):
     menu.handle_event(key(pygame.K_j))
     for char in "abc234":
         assert menu.handle_event(typed(char)) is None
-    assert menu.handle_event(key(pygame.K_RETURN)) == JoinGame("ABC234")
-    assert not menu.typing
+    assert menu.handle_event(key(pygame.K_RETURN)) == JoinFriendsGameAction("ABC234")
+    assert not menu.is_join_pad_open
 
 
 def test_number_keys_type_into_the_pad_not_the_difficulty(menu):
@@ -213,21 +219,23 @@ def test_number_keys_type_into_the_pad_not_the_difficulty(menu):
     menu.handle_event(key(pygame.K_j))
     menu.handle_event(typed("2"))
     assert menu.join_pad.code == "2"
-    assert menu.selected is Difficulty.HARD
+    assert menu.selected_difficulty is Difficulty.HARD
 
 
 def test_copy_link_asks_for_an_invite(menu):
     """A host with a code can copy an invite link."""
     _duo(menu)
     assert menu.handle_event(click(_button_center(menu, LobbyButton.COPY))) == (
-        CopyInvite()
+        CopyInviteLinkAction()
     )
 
 
 def test_copy_link_does_nothing_without_a_code(menu):
     """No code yet (still connecting): COPY LINK is disabled."""
     menu.handle_event(key(pygame.K_TAB))
-    menu.sync(Lobby(role=LobbyRole.HOST, phase=LobbyPhase.CONNECTING))
+    menu.sync_with_lobby(
+        LobbySnapshot(role=LobbyRole.HOST, phase=LobbyPhase.CONNECTING)
+    )
     assert menu.handle_event(click(_button_center(menu, LobbyButton.COPY))) is None
 
 
@@ -235,8 +243,10 @@ def test_joining_closes_the_pad(menu):
     """Once the page reports the join, the pad gets out of the way."""
     _duo(menu)
     menu.handle_event(key(pygame.K_j))
-    menu.sync(Lobby(role=LobbyRole.GUEST, phase=LobbyPhase.CONNECTING))
-    assert not menu.typing
+    menu.sync_with_lobby(
+        LobbySnapshot(role=LobbyRole.GUEST, phase=LobbyPhase.CONNECTING)
+    )
+    assert not menu.is_join_pad_open
 
 
 def test_open_pad_is_drawn_over_the_menu(menu):

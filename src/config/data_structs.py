@@ -3,17 +3,15 @@
 from enum import IntEnum, StrEnum
 
 
-class Colors(StrEnum):
+class PygameColorName(StrEnum):
     """Named colors."""
 
     BLACK = "black"
-    RED = "red"
-    ORANGE = "orange"
     WHITE = "white"
     GREY = "gray45"
 
 
-class Direction(IntEnum):
+class TravelDirection(IntEnum):
     """Horizontal travel direction; the value is the sign of the x velocity."""
 
     LEFT_TO_RIGHT = 1
@@ -28,7 +26,7 @@ class Difficulty(StrEnum):
     HARD = "hard"
 
 
-class FlyerPhase(StrEnum):
+class FlyingLavaPhase(StrEnum):
     """Where the flying-lava cycle is; ground lava is held back outside GROUND.
 
     GROUND: normal play, counting down to the next flyer.
@@ -54,7 +52,7 @@ class MobileUserAgentToken(StrEnum):
     WINDOWS_PHONE = "windows phone"
 
 
-class PointerPhase(StrEnum):
+class PointerEventPhase(StrEnum):
     """Stage of a finger or mouse button: landing, moving, or lifting."""
 
     PRESS = "press"
@@ -62,7 +60,7 @@ class PointerPhase(StrEnum):
     RELEASE = "release"
 
 
-class PlayerMode(IntEnum):
+class PlayerCountMode(IntEnum):
     """How many people play: alone, or a two-player race over the network."""
 
     SOLO = 1
@@ -110,7 +108,7 @@ class RaceOutcome(StrEnum):
     TIED = "tied"
 
 
-class InviteStatus(StrEnum):
+class InviteLinkCopyStatus(StrEnum):
     """What happened to the last request to copy the invite link."""
 
     NONE = "none"
@@ -126,7 +124,7 @@ class LobbyButton(IntEnum):
     COPY = 2
 
 
-class PageMessageType(StrEnum):
+class WebPageMessageType(StrEnum):
     """Kinds of message the game posts to the web page around it."""
 
     GAME_OVER = "GAME_OVER"
@@ -138,20 +136,16 @@ class PageMessageType(StrEnum):
     COPY_INVITE = "COPY_INVITE"
 
 
-class PageStorageKey(StrEnum):
+class WebPageStorageKey(StrEnum):
     """sessionStorage keys the web page writes for the game to read."""
 
     LOBBY = "the_ground_is_lava_lobby"
 
 
-class StateKeys(StrEnum):
+class GameStateKey(StrEnum):
     """Named states."""
 
     RUNNING = "running"
     DT = "dt"
     DIFFICULTY = "difficulty"
     PLAYER_MODE = "player_mode"
-    PLAYER_POS = "player_pos"
-    JUMP_Z = "jump_z"
-    JUMP_VEL = "jump_vel"
-    IS_JUMPING = "is_jumping"

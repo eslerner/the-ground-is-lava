@@ -4,23 +4,23 @@ import pygame
 import pytest
 
 from config.configs import ButtonRowStyle
-from config.data_structs import Colors
-from ui.button_row import ButtonRow
+from config.data_structs import PygameColorName
+from ui.button_row import CenteredButtonRow
 
 HIGHLIGHT = (255, 120, 30)
 
 
 @pytest.fixture(name="row")
-def fixture_row(config) -> ButtonRow:
+def fixture_row(config) -> CenteredButtonRow:
     """Three 100x40 buttons, 20 apart, centred on y=200, middle one selected."""
     del config  # only needed to start pygame
     style = ButtonRowStyle((100, 40), 20, 200, 20, HIGHLIGHT)
-    return ButtonRow(["A", "B", "C"], style, selected_index=1)
+    return CenteredButtonRow(["A", "B", "C"], style, selected_index=1)
 
 
 def test_buttons_are_centred_with_the_gap_between(row):
     """The row sits in the middle of the screen, left to right."""
-    rects = row.rects(1280)
+    rects = row.button_rects(1280)
     assert [r.size for r in rects] == [(100, 40)] * 3
     assert rects[1].left - rects[0].right == 20
     assert rects[1].centerx == 640
@@ -29,9 +29,9 @@ def test_buttons_are_centred_with_the_gap_between(row):
 
 def test_index_at_finds_the_button_under_a_point(row):
     """A point on a button gives its index; anywhere else gives None."""
-    rects = row.rects(1280)
-    assert row.index_at(rects[2].center, 1280) == 2
-    assert row.index_at((5, 5), 1280) is None
+    rects = row.button_rects(1280)
+    assert row.button_index_at(rects[2].center, 1280) == 2
+    assert row.button_index_at((5, 5), 1280) is None
 
 
 def _color(screen: pygame.Surface, pos) -> tuple[int, int, int]:
@@ -43,7 +43,7 @@ def test_enabled_row_fills_only_the_selected_button(row):
     screen = pygame.display.get_surface()
     screen.fill((0, 0, 0))
     row.draw(screen)
-    rects = row.rects(1280)
+    rects = row.button_rects(1280)
     assert _color(screen, (rects[1].left + 10, rects[1].centery)) == HIGHLIGHT
     assert _color(screen, (rects[0].left + 10, rects[0].centery)) == (0, 0, 0)
 
@@ -53,11 +53,11 @@ def test_disabled_button_is_grey_and_unfilled(row):
     screen = pygame.display.get_surface()
     screen.fill((0, 0, 0))
     row.draw(screen, disabled={1})
-    rect = row.rects(1280)[1]
+    rect = row.button_rects(1280)[1]
     assert _color(screen, (rect.left + 10, rect.centery)) == (0, 0, 0)
     assert (
         _color(screen, (rect.left + 1, rect.centery))
-        == tuple(pygame.Color(Colors.GREY))[:3]
+        == tuple(pygame.Color(PygameColorName.GREY))[:3]
     )
 
 
@@ -66,7 +66,7 @@ def test_other_buttons_stay_white_when_one_is_disabled(row):
     screen = pygame.display.get_surface()
     screen.fill((0, 0, 0))
     row.draw(screen, disabled={1})
-    rect = row.rects(1280)[0]
+    rect = row.button_rects(1280)[0]
     assert _color(screen, (rect.left + 1, rect.centery)) == (255, 255, 255)
 
 
@@ -76,5 +76,5 @@ def test_no_selection_highlights_nothing(row):
     screen = pygame.display.get_surface()
     screen.fill((0, 0, 0))
     row.draw(screen)
-    for rect in row.rects(1280):
+    for rect in row.button_rects(1280):
         assert _color(screen, (rect.left + 10, rect.centery)) == (0, 0, 0)

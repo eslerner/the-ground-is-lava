@@ -2,10 +2,10 @@
 
 import pygame
 
-from entities.sprites import PlayerSprites
+from entities.sprites import PlayerSpriteFrames
 
 
-class HurtState:
+class HurtFlashState:
     """Class to store information related to player hurt state + animation."""
 
     def __init__(self, duration: float = 1.2, flash_interval: float = 0.15):
@@ -16,7 +16,7 @@ class HurtState:
         self.flash_elapsed = 0.0
         self.flash_visible = True
 
-    def trigger(self):
+    def start_hurt_flash(self):
         """Activate the hurt state and reset flash cycles."""
         self.is_hurt = True
         self.timer = self.duration
@@ -49,19 +49,19 @@ class JumpState:
         self.vel = 0.0
         self.is_jumping = False
 
-    def trigger(self):
+    def start_jump(self):
         """Start a jump if not already airborne."""
         if not self.is_jumping:
             self.is_jumping = True
             self.vel = self.jump_power
 
-    def reset(self):
+    def land_on_ground(self):
         """Reset jump state back to the ground."""
         self.z = 0.0
         self.vel = 0.0
         self.is_jumping = False
 
-    def update(self, dt: float) -> bool:
+    def advance_and_check_landed(self, dt: float) -> bool:
         """Advance jump physics. Returns True on the frame the player lands."""
         if not self.is_jumping:
             return False
@@ -69,12 +69,12 @@ class JumpState:
         self.vel += self.gravity * dt
         self.z += self.vel * dt
         if self.z <= 0:
-            self.reset()
+            self.land_on_ground()
             return True
         return False
 
 
-class AnimationState:
+class PlayerAnimationState:
     """Cycles through character walk and crouch frames based on movement state."""
 
     def __init__(
@@ -83,7 +83,7 @@ class AnimationState:
         crouch_height: int,
         frame_duration: float = 0.1,
     ):
-        self.sprites = PlayerSprites.load(target_size, crouch_height)
+        self.sprites = PlayerSpriteFrames.load_scaled_frames(target_size, crouch_height)
         self.frame_index = 0
         self.timer = 0.0
         self.frame_duration = frame_duration
@@ -102,7 +102,7 @@ class AnimationState:
             self.timer = 0.0
             return
 
-        cycle = self.sprites.cycle(is_crouching)
+        cycle = self.sprites.moving_frame_indices(is_crouching)
         if self.frame_index not in cycle:
             # Just started moving, or switched between walking and crouching.
             self.frame_index = cycle.start
@@ -116,7 +116,7 @@ class AnimationState:
 
     def get_current_frame(self) -> pygame.Surface:
         """Return the active surface based on crouch state, direction, and frame index."""
-        return self.sprites.frame(
+        return self.sprites.frame_for(
             crouching=self.is_crouching,
             facing_right=self.facing_right,
             index=self.frame_index,

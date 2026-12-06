@@ -8,14 +8,14 @@ import pygame
 from config.data_structs import MobileUserAgentToken
 
 
-def _is_emscripten() -> bool:
+def _is_running_in_browser() -> bool:
     """Return True when running inside a browser WebAssembly/Emscripten runtime."""
     return cast(str, sys.platform) == "emscripten"
 
 
-def browser_window() -> Any:
+def get_pygbag_browser_window() -> Any:
     """Return the pygbag browser window object, or None outside the browser."""
-    if not _is_emscripten():
+    if not _is_running_in_browser():
         return None
     try:
         import platform  # pylint: disable=import-outside-toplevel
@@ -25,7 +25,7 @@ def browser_window() -> Any:
         return None
 
 
-def _to_number(value: Any) -> float:
+def _js_value_to_float(value: Any) -> float:
     """Convert a JS value to a float, treating missing/invalid values as 0."""
     try:
         return float(value)
@@ -45,7 +45,7 @@ def is_mobile_user_agent(user_agent: str, max_touch_points: float = 0) -> bool:
     return "macintosh" in ua and max_touch_points > 1
 
 
-def _has_coarse_pointer(window: Any) -> bool:
+def _primary_pointer_is_finger(window: Any) -> bool:
     """Return True if the browser's primary pointer is a finger (touch-first)."""
     try:
         return bool(window.matchMedia("(pointer: coarse)").matches)
@@ -53,21 +53,21 @@ def _has_coarse_pointer(window: Any) -> bool:
         return False
 
 
-def is_phone_device(window: Any = None) -> bool:
+def is_phone_or_tablet_browser(window: Any = None) -> bool:
     """Detect whether the game is running in a phone / tablet browser.
 
     Desktop (non-browser) builds are never treated as mobile. Pass ``window`` to
     check a specific browser window object; by default the pygbag one is used.
     """
     if window is None:
-        window = browser_window()
+        window = get_pygbag_browser_window()
     if window is None:
         return False
 
     try:
         navigator = getattr(window, "navigator", None)
         user_agent = str(getattr(navigator, "userAgent", "") or "")
-        max_touch = _to_number(getattr(navigator, "maxTouchPoints", 0))
+        max_touch = _js_value_to_float(getattr(navigator, "maxTouchPoints", 0))
     except Exception:  # pylint: disable=broad-except
         return False
 
@@ -75,21 +75,23 @@ def is_phone_device(window: Any = None) -> bool:
         return True
     # A touch-capable device whose primary pointer is a finger, not a mouse.
     # (Touchscreen laptops report touch points but a "fine" mouse pointer.)
-    return max_touch > 0 and _has_coarse_pointer(window)
+    return max_touch > 0 and _primary_pointer_is_finger(window)
 
 
-def is_touch_event(event: pygame.event.Event) -> bool:
+def is_finger_down_event(event: pygame.event.Event) -> bool:
     """Return True for a finger touching the screen."""
     return event.type == pygame.FINGERDOWN
 
 
-def screen_width() -> int:
+def current_screen_width() -> int:
     """Width of the game screen (0 before the display is set up)."""
     surface = pygame.display.get_surface()
     return surface.get_width() if surface else 0
 
 
-def press_position(event: pygame.event.Event) -> tuple[float, float] | None:
+def get_tap_or_left_click_position(
+    event: pygame.event.Event,
+) -> tuple[float, float] | None:
     """Screen position of a finger press or real left click, else None.
 
     SDL's mouse copy of a finger touch (touch=True) is skipped so one tap

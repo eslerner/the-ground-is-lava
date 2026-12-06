@@ -5,12 +5,12 @@ from dataclasses import replace
 import pygame
 import pytest
 
-from config.configs import BackgroundConfig, FlyingLavaConfig, LavaConfig
-from entities.flying_lava import create_hazards
-from entities.lava import LavaCatalog
+from config.configs import FlyingLavaConfig, GroundLavaConfig, VolcanoBackdropConfig
+from entities.flying_lava import create_all_lava_lanes
+from entities.lava import LavaTypeRotation
 from entities.player import Player
-from main import Scene, draw, new_game_state
-from ui.background import Background, PixelArtPainter
+from main import SceneryAndOverlays, create_initial_game_state, draw_game_frame
+from ui.background import VolcanoBackdrop, VolcanoBackdropPainter
 from ui.difficulty_menu import DifficultyMenu
 from ui.start_screen import StartScreen
 
@@ -19,11 +19,11 @@ HORIZON = 360
 
 
 @pytest.fixture(name="background")
-def fixture_background(config) -> Background:
+def fixture_background(config) -> VolcanoBackdrop:
     """The backdrop at the game's screen size, as main.init() builds it."""
     size = (config["screen_width"], config["screen_height"])
     assert size == SIZE
-    return Background(size, size[1] // 2)
+    return VolcanoBackdrop(size, size[1] // 2)
 
 
 def _luminance(color) -> float:
@@ -98,7 +98,7 @@ def test_uses_a_small_palette(background):
 @pytest.mark.usefixtures("config")
 def test_same_scene_every_time():
     """A fixed seed: the backdrop doesn't change between runs."""
-    first, second = Background(SIZE, HORIZON), Background(SIZE, HORIZON)
+    first, second = VolcanoBackdrop(SIZE, HORIZON), VolcanoBackdrop(SIZE, HORIZON)
     assert pygame.image.tobytes(first.surface, "RGB") == pygame.image.tobytes(
         second.surface, "RGB"
     )
@@ -106,7 +106,7 @@ def test_same_scene_every_time():
 
 def test_seed_rearranges_the_scene(background):
     """Changing the seed moves the craters and embers."""
-    other = Background(SIZE, HORIZON, replace(BackgroundConfig(), seed=99))
+    other = VolcanoBackdrop(SIZE, HORIZON, replace(VolcanoBackdropConfig(), seed=99))
     assert pygame.image.tobytes(other.surface, "RGB") != pygame.image.tobytes(
         background.surface, "RGB"
     )
@@ -117,7 +117,6 @@ def test_seed_rearranges_the_scene(background):
 
 def test_sky_is_dark_and_ground_is_light(background):
     """A night-dark sky over the horizon, ash-light ground below it."""
-    assert background.horizon_y == HORIZON
     sky = _average_color(background.surface, pygame.Rect(0, 0, 1280, HORIZON))
     ground = _average_color(background.surface, pygame.Rect(0, HORIZON, 1280, 360))
     assert _luminance(sky) < 0.05
@@ -153,11 +152,11 @@ def test_menu_text_stays_readable(background):
 def test_menu_text_area_fits_the_menu():
     """The calm area covers the menu's toggle, title, buttons, hints and START."""
     screen = StartScreen()
-    area = pygame.Rect(BackgroundConfig().text_area)
+    area = pygame.Rect(VolcanoBackdropConfig().text_area)
     buttons = [
-        *screen.mode_toggle.rects(SIZE[0]),
-        *DifficultyMenu().button_rects(SIZE),
-        *screen.lobby_panel.buttons.rects(SIZE[0]),
+        *screen.mode_toggle.button_rects(SIZE[0]),
+        *DifficultyMenu().buttons.button_rects(SIZE[0]),
+        *screen.lobby_panel.buttons.button_rects(SIZE[0]),
     ]
     for rect in buttons:
         assert area.contains(rect)
@@ -187,12 +186,12 @@ def test_craters_stay_on_the_ground(background):
 @pytest.mark.usefixtures("config")
 def test_craters_shrink_towards_the_horizon():
     """Perspective: far craters (near the horizon) are smaller than near ones."""
-    painter = PixelArtPainter((320, 180), 90, BackgroundConfig())
+    painter = VolcanoBackdropPainter((320, 180), 90, VolcanoBackdropConfig())
     painter.paint_ground()
     painted = []
     painter.paint_crater = lambda bounds, molten: painted.append(bounds)
     painter.paint_craters()
-    assert len(painted) == BackgroundConfig().crater_count
+    assert len(painted) == VolcanoBackdropConfig().crater_count
     near = max(painted, key=lambda r: r.centery)
     far = min(painted, key=lambda r: r.centery)
     assert near.width > far.width
@@ -201,17 +200,17 @@ def test_craters_shrink_towards_the_horizon():
 
 def test_every_sprite_stands_out_from_the_ground(config):
     """The player and every lava (and the flyer) are easy to see on the ash."""
-    base = BackgroundConfig().ground.base
-    catalog = LavaCatalog(LavaConfig.from_dict(config).types)
+    base = VolcanoBackdropConfig().ground.base
+    catalog = LavaTypeRotation(GroundLavaConfig.from_dict(config).types)
     for index, lava_type in enumerate(catalog.types):
-        color = _average_color(catalog.frames_for(index, False)[0])
+        color = _average_color(catalog.frames_for_type(index, False)[0])
         assert _distance(color, base) >= 80, lava_type.name
 
-    flyer = FlyingLavaConfig.from_dict(config).lava_type
+    flyer = FlyingLavaConfig.from_dict(config).as_lava_character_type
     assert _distance(flyer.tint, base) >= 80
 
     player = Player(640.0, 478.0, config)
-    assert _contrast(_average_color(player.anim.get_current_frame()), base) >= 3
+    assert _contrast(_average_color(player.animation.get_current_frame()), base) >= 3
 
 
 # --- In the game --------------------------------------------------------------
@@ -220,12 +219,14 @@ def test_every_sprite_stands_out_from_the_ground(config):
 def test_game_draws_the_backdrop_first(config, background):
     """main.draw paints the backdrop under the player and lava."""
     player = Player(640.0, 478.0, config)
-    lanes = create_hazards(1280, 525.0, player.config, config)
+    lanes = create_all_lava_lanes(1280, 525.0, player.config, config)
     screen = pygame.display.get_surface()
-    state = {**new_game_state(), "phase": "PLAYING"}
+    state = {**create_initial_game_state(), "phase": "PLAYING"}
 
     screen.fill((0, 0, 0))
-    draw(screen, state, player, lanes, Scene(background, StartScreen()))
+    draw_game_frame(
+        screen, state, player, lanes, SceneryAndOverlays(background, StartScreen())
+    )
     for point in [(5, 700), (1275, 700), (640, 40), (100, 300)]:
         assert screen.get_at(point) == background.surface.get_at(point)
     assert screen.get_at((640, 478)) != background.surface.get_at((640, 478))

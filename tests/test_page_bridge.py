@@ -5,14 +5,14 @@ from types import SimpleNamespace
 
 import pytest
 
-from config.data_structs import Difficulty, LobbyPhase, PlayerMode
+from config.data_structs import Difficulty, LobbyPhase, PlayerCountMode
 from entities.pose import PlayerPose
-from network.lobby import Lobby
+from network.lobby import LobbySnapshot
 from network.page_bridge import (
-    BrowserTransport,
-    OfflineTransport,
-    PageBridge,
-    default_transport,
+    NoWebPageTransport,
+    PygbagBrowserTransport,
+    WebPageMessenger,
+    create_web_page_transport,
 )
 
 
@@ -33,15 +33,15 @@ def _fake_window(stored=None) -> SimpleNamespace:
 
 def test_offline_transport_sends_nothing_and_reads_nothing():
     """On desktop there is no page: posts vanish and reads find nothing."""
-    transport = OfflineTransport()
-    transport.post('{"type": "PROGRESS"}')
-    assert transport.read("anything") is None
+    transport = NoWebPageTransport()
+    transport.post_json_message('{"type": "PROGRESS"}')
+    assert transport.read_session_storage("anything") is None
 
 
 def test_browser_transport_posts_to_the_parent_page():
     """Messages go to the page that embeds the game."""
     window = _fake_window()
-    BrowserTransport(window).post("hello")
+    PygbagBrowserTransport(window).post_json_message("hello")
     assert window.posted == [("hello", "*")]
 
 
@@ -50,12 +50,15 @@ def test_browser_transport_posts_to_the_parent_page():
 )
 def test_browser_transport_reads_session_storage(stored, expected):
     """Only strings count as stored values (JS null arrives as None)."""
-    assert BrowserTransport(_fake_window(stored)).read("key") == expected
+    assert (
+        PygbagBrowserTransport(_fake_window(stored)).read_session_storage("key")
+        == expected
+    )
 
 
 def test_default_transport_is_offline_on_desktop():
     """Tests run on desktop, where there is no browser window."""
-    assert isinstance(default_transport(), OfflineTransport)
+    assert isinstance(create_web_page_transport(), NoWebPageTransport)
 
 
 def test_default_transport_uses_the_pygbag_window(monkeypatch):
@@ -63,20 +66,20 @@ def test_default_transport_uses_the_pygbag_window(monkeypatch):
     window = _fake_window()
     monkeypatch.setattr(sys, "platform", "emscripten")
     monkeypatch.setitem(sys.modules, "platform", SimpleNamespace(window=window))
-    transport = default_transport()
-    assert isinstance(transport, BrowserTransport)
+    transport = create_web_page_transport()
+    assert isinstance(transport, PygbagBrowserTransport)
     assert transport.window is window
 
 
-def test_bridge_encodes_every_message(page):
+def test_messenger_encodes_every_message(page):
     """Each report becomes one JSON message with a type and its fields."""
-    bridge = PageBridge(page)
+    bridge = WebPageMessenger(page)
     bridge.report_game_over(17, Difficulty.HARD)
-    bridge.choose_mode(PlayerMode.DUO)
+    bridge.send_player_count_mode(PlayerCountMode.DUO)
     bridge.ready_up(False, Difficulty.EASY)
     bridge.report_progress(5, 2)
     bridge.report_pose(PlayerPose(x=10.0, z=2.5, frame=1))
-    bridge.join("ABC234")
+    bridge.join_with_code("ABC234")
     bridge.copy_invite()
     assert page.posted == [
         {"type": "GAME_OVER", "score": 17, "difficulty": "hard"},
@@ -99,10 +102,10 @@ def test_bridge_encodes_every_message(page):
     ]
 
 
-def test_bridge_reads_the_lobby_the_page_stored(page):
+def test_messenger_reads_the_lobby_the_page_stored(page):
     """The lobby comes from the page's snapshot."""
-    bridge = PageBridge(page)
-    assert bridge.read_lobby() == Lobby.unavailable()
+    bridge = WebPageMessenger(page)
+    assert bridge.read_lobby() == LobbySnapshot.unavailable_without_web_page()
     page.set_lobby(status="waiting", role="host", code="ABC234")
     assert bridge.read_lobby().phase is LobbyPhase.WAITING
     assert bridge.read_lobby().code == "ABC234"

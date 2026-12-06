@@ -2,10 +2,10 @@
 
 import pygame
 
-from config.configs import MenuConfig
+from config.configs import StartMenuConfig
 from config.data_structs import Difficulty
-from controls.device_utils import press_position, screen_width
-from ui.button_row import ButtonRow
+from controls.device_utils import current_screen_width, get_tap_or_left_click_position
+from ui.button_row import CenteredButtonRow
 from ui.text import draw_centered_text
 
 
@@ -14,17 +14,17 @@ class DifficultyMenu:
 
     Desktop: A/D or the arrow keys move the highlight and SPACE/ENTER picks it,
     1-3 pick directly, or click a button. Mobile: tap a button. Text, layout
-    and key bindings all come from the MenuConfig passed in.
+    and key bindings all come from the StartMenuConfig passed in.
     """
 
     def __init__(
         self,
-        config: MenuConfig | None = None,
+        config: StartMenuConfig | None = None,
         default: Difficulty = Difficulty.MID,
     ) -> None:
-        self.config = config or MenuConfig()
+        self.config = config or StartMenuConfig()
         self.options = tuple(Difficulty)
-        self.buttons = ButtonRow(
+        self.buttons = CenteredButtonRow(
             [option.value.upper() for option in self.options],
             self.config.layout.difficulties,
             selected_index=self.options.index(default),
@@ -42,22 +42,22 @@ class DifficultyMenu:
         self.buttons.selected_index = index
 
     @property
-    def selected(self) -> Difficulty:
+    def selected_difficulty(self) -> Difficulty:
         """The highlighted difficulty (the last one played, once a game ran)."""
         return self.options[self.selected_index]
-
-    def button_rects(self, screen_size: tuple[int, int]) -> list[pygame.Rect]:
-        """Screen rects of the buttons, left to right in option order."""
-        return self.buttons.rects(screen_size[0])
 
     def handle_event(self, event: pygame.event.Event) -> Difficulty | None:
         """Update the highlight; return a difficulty once one is chosen."""
         if event.type == pygame.KEYDOWN:
-            return self._handle_key(event.key)
+            return self._handle_menu_key(event.key)
 
-        pos = press_position(event)
-        index = None if pos is None else self.buttons.index_at(pos, screen_width())
-        return None if index is None else self._choose(index)
+        pos = get_tap_or_left_click_position(event)
+        index = (
+            None
+            if pos is None
+            else self.buttons.button_index_at(pos, current_screen_width())
+        )
+        return None if index is None else self._select_and_return_difficulty(index)
 
     def draw(
         self,
@@ -85,18 +85,18 @@ class DifficultyMenu:
                 screen, controls, self.hint_font, (center_x, layout.controls_y)
             )
 
-    def _handle_key(self, key: int) -> Difficulty | None:
+    def _handle_menu_key(self, key: int) -> Difficulty | None:
         keys = self.config.keys
         if key in keys.previous:
             self.selected_index = max(0, self.selected_index - 1)
         elif key in keys.next:
             self.selected_index = min(len(self.options) - 1, self.selected_index + 1)
         elif key in keys.confirm:
-            return self.selected
+            return self.selected_difficulty
         elif key in keys.choose[: len(self.options)]:
-            return self._choose(keys.choose.index(key))
+            return self._select_and_return_difficulty(keys.choose.index(key))
         return None
 
-    def _choose(self, index: int) -> Difficulty:
+    def _select_and_return_difficulty(self, index: int) -> Difficulty:
         self.selected_index = index
-        return self.selected
+        return self.selected_difficulty
