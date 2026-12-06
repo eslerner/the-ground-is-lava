@@ -9,12 +9,16 @@ import pygame
 
 @dataclass
 class PlayerSprites:
-    """Holds pre-scaled and pre-flipped surfaces for the player."""
+    """Holds pre-scaled and pre-flipped surfaces for the player.
+
+    crouch_right/crouch_left hold the still crouch at index 0, followed by the
+    crouch-walk cycle.
+    """
 
     walk_right: list[pygame.Surface]
     walk_left: list[pygame.Surface]
-    crouch_right: pygame.Surface
-    crouch_left: pygame.Surface
+    crouch_right: list[pygame.Surface]
+    crouch_left: list[pygame.Surface]
 
     @classmethod
     def load(cls, target_size: tuple[int, int], crouch_height: int) -> "PlayerSprites":
@@ -31,11 +35,8 @@ class PlayerSprites:
             walk_right.append(scaled)
             walk_left.append(pygame.transform.flip(scaled, True, False))
 
-        raw_crouch = pygame.image.load(img_dir / "crouched.png").convert_alpha()
-        raw_crouch = raw_crouch.subsurface(raw_crouch.get_bounding_rect())
-        crouch_size = (target_size[0], crouch_height)
-        crouch_right = pygame.transform.smoothscale(raw_crouch, crouch_size)
-        crouch_left = pygame.transform.flip(crouch_right, True, False)
+        crouch_right = cls._load_crouches(img_dir, (target_size[0], crouch_height))
+        crouch_left = [pygame.transform.flip(f, True, False) for f in crouch_right]
 
         return cls(
             walk_right=walk_right,
@@ -44,14 +45,43 @@ class PlayerSprites:
             crouch_left=crouch_left,
         )
 
+    @staticmethod
+    def _load_crouches(
+        img_dir: Path, crouch_size: tuple[int, int], walk_frames: int = 6
+    ) -> list[pygame.Surface]:
+        """The still crouch then the crouch-walk frames, facing right.
+
+        Every frame is cropped to the still crouch's bounds, so they all scale
+        alike and the feet stay on the ground line.
+        """
+        names = ["crouched"] + [f"crouch_walk_{i}" for i in range(1, walk_frames + 1)]
+        raws = [
+            pygame.image.load(img_dir / f"{name}.png").convert_alpha() for name in names
+        ]
+        bounds = raws[0].get_bounding_rect()
+        return [
+            pygame.transform.smoothscale(raw.subsurface(bounds), crouch_size)
+            for raw in raws
+        ]
+
     def frame(
         self, *, crouching: bool, facing_right: bool, index: int
     ) -> pygame.Surface:
         """The surface for a crouch or walk frame, facing either way."""
         if crouching:
-            return self.crouch_right if facing_right else self.crouch_left
-        frames = self.walk_right if facing_right else self.walk_left
+            frames = self.crouch_right if facing_right else self.crouch_left
+        else:
+            frames = self.walk_right if facing_right else self.walk_left
         return frames[index % len(frames)]
+
+    def cycle(self, crouching: bool) -> range:
+        """Frame indices the moving animation loops through.
+
+        Walking loops every walk frame; crouch-walking skips the still crouch.
+        """
+        if crouching:
+            return range(1, len(self.crouch_right))
+        return range(len(self.walk_right))
 
 
 def tint_surface(

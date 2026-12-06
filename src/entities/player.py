@@ -117,14 +117,16 @@ class Player:
         )
 
         move_dir = 0
-        if not is_crouching:
-            if keys[pygame.K_a]:  # Left
-                move_dir -= 1
-            if keys[pygame.K_d]:  # Right
-                move_dir += 1
-            move_dir = max(-1, min(1, move_dir + self.touch.move_dir))
+        if keys[pygame.K_a]:  # Left
+            move_dir -= 1
+        if keys[pygame.K_d]:  # Right
+            move_dir += 1
+        move_dir = max(-1, min(1, move_dir + self.touch.move_dir))
 
-        self.pos.x += move_dir * self.config.speed * dt
+        speed = self.config.speed
+        if is_crouching:
+            speed *= self.config.crouch_speed_ratio
+        self.pos.x += move_dir * speed * dt
         self.anim.update(dt, move_dir, is_crouching)
 
         if self.jump.update(dt):

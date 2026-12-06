@@ -96,7 +96,10 @@ def test_crouching_lowers_the_top_and_keeps_the_feet(config, monkeypatch):
     assert player.is_crouching
     assert crouched.bottom == standing.bottom
     assert crouched.height == player.config.crouching_height < standing.height
-    assert crouched.height == player.anim.sprites.crouch_right.get_height()
+    assert all(
+        frame.get_height() == crouched.height
+        for frame in player.anim.sprites.crouch_right
+    )
 
 
 def test_jumping_lifts_the_whole_hitbox(config):
@@ -121,7 +124,7 @@ def test_crouch_ratio_is_configurable(config):
     """player_crouch_ratio sets both the crouch sprite and the crouch hitbox."""
     player = Player(640.0, 478.0, {**config, "player_crouch_ratio": 0.5})
     assert player.config.crouching_height == 40
-    assert player.anim.sprites.crouch_right.get_height() == 40
+    assert player.anim.sprites.crouch_right[0].get_height() == 40
 
 
 # --- Flight height --------------------------------------------------------------

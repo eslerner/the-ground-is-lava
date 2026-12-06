@@ -97,15 +97,22 @@ class AnimationState:
         if move_dir != 0:
             self.facing_right = move_dir > 0
 
-        if is_crouching or move_dir == 0:
+        if move_dir == 0:
             self.frame_index = 0
             self.timer = 0.0
             return
 
+        cycle = self.sprites.cycle(is_crouching)
+        if self.frame_index not in cycle:
+            # Just started moving, or switched between walking and crouching.
+            self.frame_index = cycle.start
+            self.timer = 0.0
+
         self.timer += dt
         if self.timer >= self.frame_duration:
             self.timer -= self.frame_duration
-            self.frame_index = (self.frame_index + 1) % len(self.sprites.walk_right)
+            step = self.frame_index - cycle.start + 1
+            self.frame_index = cycle.start + step % len(cycle)
 
     def get_current_frame(self) -> pygame.Surface:
         """Return the active surface based on crouch state, direction, and frame index."""

@@ -7,6 +7,7 @@ from collections import defaultdict
 os.environ["SDL_VIDEODRIVER"] = "dummy"
 
 import pygame
+import pytest
 
 from config.data_structs import Difficulty, StateKeys
 from controls.event_handler import handle_events
@@ -223,6 +224,30 @@ def test_desktop_player_can_still_crouch(config, monkeypatch):
     player = _make_player(config, is_mobile=False)
     player.update(1 / 60)
     assert player.anim.is_crouching
+
+
+def test_crouching_player_can_move_slower(config, monkeypatch):
+    """Holding S with A or D crouch-walks, at crouch_speed_ratio of full speed."""
+    player = _make_player(config, is_mobile=False)
+    speed = player.config.speed * player.config.crouch_speed_ratio
+
+    monkeypatch.setattr(
+        pygame.key, "get_pressed", lambda: _held_keys(pygame.K_s, pygame.K_d)
+    )
+    start_x = player.pos.x
+    player.update(0.1)
+    assert player.is_crouching
+    assert player.pos.x == pytest.approx(start_x + speed * 0.1)
+    assert player.anim.facing_right
+
+    monkeypatch.setattr(
+        pygame.key, "get_pressed", lambda: _held_keys(pygame.K_s, pygame.K_a)
+    )
+    start_x = player.pos.x
+    player.update(0.1)
+    assert player.is_crouching
+    assert player.pos.x == pytest.approx(start_x - speed * 0.1)
+    assert not player.anim.facing_right
 
 
 def test_tap_on_difficulty_starts_game_on_mobile(config):

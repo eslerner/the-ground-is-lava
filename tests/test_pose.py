@@ -62,11 +62,11 @@ def test_sprite_frames_by_crouch_facing_and_index(player):
     sprites = player.anim.sprites
     assert (
         sprites.frame(crouching=True, facing_right=True, index=4)
-        is sprites.crouch_right
+        is sprites.crouch_right[4]
     )
     assert (
         sprites.frame(crouching=True, facing_right=False, index=0)
-        is sprites.crouch_left
+        is sprites.crouch_left[0]
     )
     assert (
         sprites.frame(crouching=False, facing_right=False, index=2)
@@ -101,3 +101,26 @@ def test_player_is_drawn_from_its_pose(player):
     player.hurt_state.flash_visible = False
     player.draw(screen)
     assert not _lit(screen, area)
+
+
+def test_crouch_walk_cycles_frames_and_rests_on_the_still_crouch(player):
+    """Moving while crouched loops the crouch-walk frames; stopping shows the still crouch."""
+    anim = player.anim
+    cycle = anim.sprites.cycle(crouching=True)
+    assert len(cycle) >= 2 and 0 not in cycle
+
+    anim.update(0.0, 0, is_crouching=True)
+    assert anim.frame_index == 0
+    assert anim.get_current_frame() is anim.sprites.crouch_right[0]
+
+    seen = set()
+    for _ in range(len(cycle) * 2):
+        anim.update(anim.frame_duration, 1, is_crouching=True)
+        seen.add(anim.frame_index)
+    assert seen == set(cycle)
+
+    anim.update(anim.frame_duration, 1, is_crouching=False)
+    assert anim.frame_index in anim.sprites.cycle(crouching=False)
+
+    anim.update(0.0, 0, is_crouching=True)
+    assert anim.get_current_frame() is anim.sprites.crouch_right[0]

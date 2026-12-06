@@ -42,6 +42,7 @@ class PlayerConfig:
     gravity: float = -1400.0
     jump_power: float = 520.0
     crouch_ratio: float = 0.8  # crouched height / standing height
+    crouch_speed_ratio: float = 0.6  # crouch-walk speed / walking speed
 
     @property
     def standing_height(self) -> int:
@@ -68,6 +69,7 @@ class PlayerConfig:
             gravity=config.get("gravity", -1400.0),
             jump_power=config.get("jump_power", 520.0),
             crouch_ratio=config.get("player_crouch_ratio", 0.8),
+            crouch_speed_ratio=config.get("player_crouch_speed_ratio", 0.6),
         )
 
 
