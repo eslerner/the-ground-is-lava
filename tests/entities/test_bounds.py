@@ -7,9 +7,9 @@ os.environ["SDL_VIDEODRIVER"] = "dummy"
 
 import pygame  # pylint: disable=wrong-import-position
 
-from src.config.configs import load_game_config  # pylint: disable=wrong-import-position
-from src.entities.player import Player  # pylint: disable=wrong-import-position
-from src.main import keep_player_inside_arena  # pylint: disable=wrong-import-position
+from config.configs import load_game_config  # pylint: disable=wrong-import-position
+from entities.player import Player  # pylint: disable=wrong-import-position
+from main import keep_player_inside_arena  # pylint: disable=wrong-import-position
 
 
 def _setup_test_env() -> tuple[Player, float, float]:

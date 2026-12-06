@@ -7,8 +7,8 @@ os.environ["SDL_VIDEODRIVER"] = "dummy"
 
 import pygame
 
-from src.config.configs import load_game_config
-from src.entities.player import Player
+from config.configs import load_game_config
+from entities.player import Player
 
 
 def test_config_loading():

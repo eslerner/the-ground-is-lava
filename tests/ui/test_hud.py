@@ -7,11 +7,11 @@ os.environ["SDL_VIDEODRIVER"] = "dummy"
 
 import pygame  # pylint: disable=wrong-import-position
 
-from src.config.configs import (  # pylint: disable=wrong-import-position
+from config.configs import (  # pylint: disable=wrong-import-position
     HudConfig,
     TouchZoneGuidesConfig,
 )
-from src.ui.hud import HeadsUpDisplay  # pylint: disable=wrong-import-position
+from ui.hud import HeadsUpDisplay  # pylint: disable=wrong-import-position
 
 
 def _init_headless_pygame() -> pygame.Surface:
