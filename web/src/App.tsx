@@ -19,13 +19,17 @@ import {
   type HighScoreHolders,
   type HighScores,
 } from './highScores.ts';
-import { nameLength } from './playerNames.ts';
+import { NameChecker, nameLength } from './playerNames.ts';
 
 export default function App() {
   const [highScores, setHighScores] = useState<HighScores>(() =>
     loadHighScores(localStorage),
   );
-  const [holders, setHolders] = useState<HighScoreHolders>(() => loadHolders(localStorage));
+  // Built once: it compiles the word lists, so it isn't rebuilt per render.
+  const [nameChecker] = useState(() => new NameChecker());
+  const [holders, setHolders] = useState<HighScoreHolders>(() =>
+    loadHolders(localStorage, nameChecker),
+  );
   const [lastRun, setLastRun] = useState<GameResult | null>(null);
   // A new high score waiting for its holder's name.
   const [unnamedRecord, setUnnamedRecord] = useState<GameResult | null>(null);
@@ -108,7 +112,13 @@ export default function App() {
   const submitName = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!unnamedRecord) return;
-    const saved = saveHolder(holders, unnamedRecord.difficulty, nameDraft, localStorage);
+    const saved = saveHolder(
+      holders,
+      unnamedRecord.difficulty,
+      nameDraft,
+      localStorage,
+      nameChecker,
+    );
     if (!saved.ok) {
       setNameError(saved.error);
       return;

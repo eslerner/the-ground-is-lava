@@ -11,6 +11,10 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "badwords-list": "^2.0.1-4",
+    "cuss": "^2.2.0",
+    "human-names": "^1.0.13",
+    "naughty-words": "^1.2.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },

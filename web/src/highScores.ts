@@ -2,7 +2,10 @@
 // competes with a HARD one. Pure functions over a small storage interface, so
 // they run (and are tested) without a browser.
 
-import { checkName } from './playerNames.ts';
+import type { NameChecker } from './playerNames.ts';
+
+/** What saving and loading names needs from a NameChecker. */
+export type NameCheckerLike = Pick<NameChecker, 'check'>;
 
 export type Difficulty = 'easy' | 'mid' | 'hard';
 
@@ -115,11 +118,11 @@ export function recordScore(
  * Load who holds each high score. A saved name that no longer passes the
  * name check (edited storage, or a word added to the block list) is dropped.
  */
-export function loadHolders(storage: ScoreStorage): HighScoreHolders {
+export function loadHolders(storage: ScoreStorage, names: NameCheckerLike): HighScoreHolders {
   const holders = {} as HighScoreHolders;
   for (const difficulty of difficulties()) {
     const saved = storage.getItem(holderStorageKey(difficulty));
-    const check = saved === null ? null : checkName(saved);
+    const check = saved === null ? null : names.check(saved);
     holders[difficulty] = check?.ok ? check.name : null;
   }
   return holders;
@@ -138,8 +141,9 @@ export function saveHolder(
   difficulty: Difficulty,
   rawName: string,
   storage: ScoreStorage,
+  names: NameCheckerLike,
 ): SaveHolderResult {
-  const check = checkName(rawName);
+  const check = names.check(rawName);
   if (!check.ok) return check;
   storage.setItem(holderStorageKey(difficulty), check.name);
   return { ok: true, holders: { ...holders, [difficulty]: check.name } };
