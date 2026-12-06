@@ -3,11 +3,13 @@
 import asyncio
 import json
 import sys
+from dataclasses import dataclass
 
 import pygame
 
+from background import Background
 from configs import MenuConfig, load_config
-from data_structs import Colors, Difficulty, StateKeys
+from data_structs import Difficulty, StateKeys
 from device_utils import is_phone_device
 from difficulty_menu import DifficultyMenu
 from event_handler import handle_events, is_menu_open
@@ -20,6 +22,14 @@ def clamp_to_bounds(player: Player, arena_width: float):
     min_x = player.config.radius
     max_x = arena_width - player.config.radius
     player.pos.x = max(min_x, min(player.pos.x, max_x))
+
+
+@dataclass
+class Scene:
+    """What surrounds the action: the painted backdrop and the difficulty menu."""
+
+    background: Background
+    menu: DifficultyMenu
 
 
 def new_game_state() -> dict:
@@ -56,15 +66,11 @@ def init():
         screen_width, center_height + height_offset * 1.3, player.config, config
     )
 
-    return (
-        screen,
-        clock,
-        new_game_state(),
-        player,
-        lanes,
+    scene = Scene(
+        Background(screen.get_size(), int(center_height)),
         DifficultyMenu(MenuConfig()),
-        config,
     )
+    return screen, clock, new_game_state(), player, lanes, scene, config
 
 
 def update(state, player, lanes, arena_width: float):
@@ -97,17 +103,9 @@ def update(state, player, lanes, arena_width: float):
             send_score_to_react(player.hud.score, state[StateKeys.DIFFICULTY])
 
 
-def draw(screen, state, player, lanes, menu):
+def draw(screen, state, player, lanes, scene: Scene):
     """Draw the items and UI overlays on screen."""
-    screen.fill(Colors.BLACK)
-    width, height = screen.get_size()
-    center_height = height / 2
-
-    pygame.draw.rect(
-        screen,
-        Colors.DARKGREY,
-        pygame.Rect(0, center_height, width, center_height),
-    )
+    scene.background.draw(screen)
 
     # Ground lava sits behind the player; flying lava passes in front.
     for lane in lanes:
@@ -120,7 +118,7 @@ def draw(screen, state, player, lanes, menu):
     player.draw_hud(screen)
     player.hud.draw_overlay(screen, state["phase"])
     if is_menu_open(state, player):
-        menu.draw(
+        scene.menu.draw(
             screen,
             is_mobile=player.is_mobile,
             controls_hint=(
@@ -154,13 +152,13 @@ def send_score_to_react(score: int, difficulty: Difficulty):
 
 async def main():
     """Main game loop."""
-    screen, clock, state, player, lanes, menu, config = init()
+    screen, clock, state, player, lanes, scene, config = init()
     fps = config.get("fps", 60)
 
     while state[StateKeys.RUNNING]:
-        handle_events(state, player, lanes, menu)
+        handle_events(state, player, lanes, scene.menu)
         update(state, player, lanes, screen.get_width())
-        draw(screen, state, player, lanes, menu)
+        draw(screen, state, player, lanes, scene)
 
         await asyncio.sleep(0)
         state[StateKeys.DT] = clock.tick(fps) / 1000

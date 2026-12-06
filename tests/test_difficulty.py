@@ -11,12 +11,13 @@ import pytest
 os.environ["SDL_VIDEODRIVER"] = "dummy"
 
 import main
+from background import Background
 from configs import LavaConfig, MenuConfig, MenuKeys, MenuLayout
 from data_structs import Difficulty, StateKeys
 from difficulty_menu import DifficultyMenu
 from event_handler import handle_events, is_menu_open
 from lava import create_lanes
-from main import draw, game_over_message, new_game_state
+from main import Scene, draw, game_over_message, new_game_state
 from player import Player
 
 
@@ -315,12 +316,13 @@ def test_menu_is_drawn_only_on_menu_screens(config):
     screen = pygame.display.get_surface()
     point = _button_rect(menu, Difficulty.MID)
     point = (point.x + 12, point.centery)
+    scene = Scene(Background(screen.get_size(), 360), menu)
 
-    draw(screen, state, player, lanes, menu)
+    draw(screen, state, player, lanes, scene)
     assert tuple(screen.get_at(point))[:3] == menu.config.layout.highlight_color
 
     state["phase"] = "PLAYING"
-    draw(screen, state, player, lanes, menu)
+    draw(screen, state, player, lanes, scene)
     assert tuple(screen.get_at(point))[:3] != menu.config.layout.highlight_color
 
 

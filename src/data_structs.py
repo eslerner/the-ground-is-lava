@@ -8,7 +8,6 @@ class Colors(StrEnum):
 
     BLACK = "black"
     RED = "red"
-    DARKGREY = "darkgrey"
     ORANGE = "orange"
     WHITE = "white"
 

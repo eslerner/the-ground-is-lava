@@ -254,3 +254,53 @@ class MenuConfig:
     text: MenuText = field(default_factory=MenuText)
     layout: MenuLayout = field(default_factory=MenuLayout)
     keys: MenuKeys = field(default_factory=MenuKeys)
+
+
+@dataclass(frozen=True)
+class SkyPalette:
+    """Colours for the volcano sky, darkest (top) to the glowing horizon."""
+
+    bands: tuple[tuple[int, int, int], ...] = (
+        (14, 6, 20),
+        (22, 8, 26),
+        (34, 10, 30),
+        (50, 14, 32),
+        (70, 18, 30),
+        (96, 26, 28),
+    )
+    far_ridge: tuple[int, int, int] = (44, 16, 30)
+    volcano: tuple[int, int, int] = (28, 12, 22)
+    volcano_lit: tuple[int, int, int] = (50, 22, 34)
+    lava: tuple[int, int, int] = (236, 88, 24)
+    lava_hot: tuple[int, int, int] = (255, 204, 72)
+    smoke: tuple[int, int, int] = (58, 34, 44)
+
+
+@dataclass(frozen=True)
+class GroundPalette:
+    """Colours for the cratered ash ground."""
+
+    base: tuple[int, int, int] = (152, 130, 112)
+    shade: tuple[int, int, int] = (132, 112, 98)
+    highlight: tuple[int, int, int] = (170, 148, 128)
+    rim: tuple[int, int, int] = (188, 166, 144)
+    crater: tuple[int, int, int] = (96, 78, 70)
+    crater_floor: tuple[int, int, int] = (116, 96, 84)
+    glow: tuple[int, int, int] = (150, 54, 30)
+
+
+@dataclass(frozen=True)
+class BackgroundConfig:
+    """The 8-bit volcano backdrop: painted at 1/pixel_scale size, then scaled up.
+
+    text_area (x, y, width, height on the full-size screen) is where the menu
+    writes; bright lava and embers stay out of it so white text stays readable.
+    The seed fixes crater and ember placement, so the scene is the same each run.
+    """
+
+    pixel_scale: int = 4
+    seed: int = 11
+    crater_count: int = 12
+    text_area: tuple[int, int, int, int] = (200, 80, 880, 265)
+    sky: SkyPalette = field(default_factory=SkyPalette)
+    ground: GroundPalette = field(default_factory=GroundPalette)
