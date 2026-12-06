@@ -25,9 +25,7 @@ jobs:
       - name: Install Python dependencies & build Pygame Wasm
         run: |
           pip install pygame-ce pygbag
-          pygbag --build src/
-          mkdir -p web/public/game-build
-          cp -r src/build/web/* web/public/game-build/
+          make web-build
 
       - name: Set up Node
         uses: actions/setup-node@v7
