@@ -6,6 +6,7 @@ import {
   enterFullscreen,
   fullscreenOnTap,
   isPhone,
+  leaveFullscreen,
   type TapEvent,
   type TapSource,
 } from './fullscreen.ts';
@@ -210,5 +211,42 @@ describe('fullscreenOnTap', () => {
     window.fire({ type: 'touchend' });
     await settle();
     assert.deepEqual(calls, ['fullscreen'], 'Second tap: already fullscreen');
+  });
+});
+
+describe('leaveFullscreen', () => {
+  it('leaves fullscreen when it is on', async () => {
+    let exited = 0;
+    const state = {
+      fullscreenElement: {},
+      exitFullscreen: async () => {
+        exited += 1;
+      },
+    };
+    assert.equal(await leaveFullscreen(state), true);
+    assert.equal(exited, 1);
+  });
+
+  it('does nothing when not fullscreen', async () => {
+    let exited = 0;
+    const state = {
+      fullscreenElement: null,
+      exitFullscreen: async () => {
+        exited += 1;
+      },
+    };
+    assert.equal(await leaveFullscreen(state), false);
+    assert.equal(exited, 0);
+  });
+
+  it('copes with browsers without exitFullscreen, or that refuse', async () => {
+    assert.equal(await leaveFullscreen({ fullscreenElement: {} }), false);
+    const refusing = {
+      fullscreenElement: {},
+      exitFullscreen: async () => {
+        throw new Error('refused');
+      },
+    };
+    assert.equal(await leaveFullscreen(refusing), false);
   });
 });

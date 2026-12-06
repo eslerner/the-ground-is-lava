@@ -104,3 +104,38 @@ body {
     border-radius: 0;
   }
 }
+
+.holder {
+  font-style: italic;
+}
+
+.name-form {
+  margin-top: 0.6rem;
+  padding: 0.7rem 1rem;
+  border: 2px solid #e8641c;
+  border-radius: 8px;
+}
+
+.name-row {
+  display: flex;
+  justify-content: center;
+  gap: 0.5rem;
+  margin-top: 0.4rem;
+}
+
+.name-row input,
+.name-row button {
+  font: inherit;
+  padding: 0.3rem 0.7rem;
+  border-radius: 6px;
+}
+
+.name-row input[aria-invalid='true'] {
+  border: 2px solid #c62828;
+}
+
+.name-error {
+  margin: 0.4rem 0 0;
+  color: #c62828;
+  font-weight: bold;
+}

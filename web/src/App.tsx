@@ -1,25 +1,36 @@
-import { useEffect, useState, useRef } from 'react';
+import { useEffect, useState, useRef, type FormEvent } from 'react';
 import './Game.css';
 import {
   enterFullscreen,
   fullscreenOnTap,
   isPhone,
+  leaveFullscreen,
   type OrientationLock,
 } from './fullscreen.ts';
 import {
   difficulties,
+  isNewHighScore,
   loadHighScores,
+  loadHolders,
   parseGameOver,
   recordScore,
+  saveHolder,
   type GameResult,
+  type HighScoreHolders,
   type HighScores,
 } from './highScores.ts';
+import { nameLength } from './playerNames.ts';
 
 export default function App() {
   const [highScores, setHighScores] = useState<HighScores>(() =>
     loadHighScores(localStorage),
   );
+  const [holders, setHolders] = useState<HighScoreHolders>(() => loadHolders(localStorage));
   const [lastRun, setLastRun] = useState<GameResult | null>(null);
+  // A new high score waiting for its holder's name.
+  const [unnamedRecord, setUnnamedRecord] = useState<GameResult | null>(null);
+  const [nameDraft, setNameDraft] = useState('');
+  const [nameError, setNameError] = useState<string | null>(null);
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const stopAutoFullscreenRef = useRef<(() => void) | null>(null);
   const phone = isPhone((query) => window.matchMedia(query));
@@ -32,12 +43,26 @@ export default function App() {
       const result = parseGameOver(event.data);
       if (!result) return;
       setLastRun(result);
-      setHighScores((prev) => recordScore(prev, result, localStorage));
+      if (!isNewHighScore(highScores, result)) return;
+
+      setHighScores(recordScore(highScores, result, localStorage));
+      setHolders((prev) => ({ ...prev, [result.difficulty]: null }));
+      setUnnamedRecord(result);
+      setNameDraft('');
+      setNameError(null);
+      // The name box is on this page: step out of fullscreen to show it.
+      void leaveFullscreen(document);
+      try {
+        const gameDocument = iframeRef.current?.contentDocument;
+        if (gameDocument) void leaveFullscreen(gameDocument);
+      } catch {
+        // Game served from another site: it can't be fullscreen on its own.
+      }
     };
 
     window.addEventListener('message', handleMessage);
     return () => window.removeEventListener('message', handleMessage);
-  }, []);
+  }, [highScores]);
 
   // Stop listening for fullscreen taps when the page goes away.
   useEffect(() => {
@@ -80,6 +105,26 @@ export default function App() {
     startAutoFullscreen();
   };
 
+  const submitName = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!unnamedRecord) return;
+    const saved = saveHolder(holders, unnamedRecord.difficulty, nameDraft, localStorage);
+    if (!saved.ok) {
+      setNameError(saved.error);
+      return;
+    }
+    setHolders(saved.holders);
+    setUnnamedRecord(null);
+    setNameError(null);
+    focusGame();
+  };
+
+  const skipName = () => {
+    setUnnamedRecord(null);
+    setNameError(null);
+    focusGame();
+  };
+
   // Desktop: fullscreen the game box on request.
   const goFullscreen = async () => {
     const frame = iframeRef.current;
@@ -97,6 +142,9 @@ export default function App() {
           {difficulties().map((difficulty) => (
             <div key={difficulty}>
               <span className="difficulty-label">{difficulty}</span> {highScores[difficulty]}
+              {holders[difficulty] !== null && (
+                <span className="holder"> by {holders[difficulty]}</span>
+              )}
             </div>
           ))}
         </div>
@@ -105,6 +153,38 @@ export default function App() {
             <strong>Last Run:</strong> {lastRun.score} on{' '}
             <span className="difficulty-label">{lastRun.difficulty}</span>
           </div>
+        )}
+        {unnamedRecord !== null && (
+          <form className="name-form" onSubmit={submitName} noValidate>
+            <label htmlFor="holder-name">
+              New <span className="difficulty-label">{unnamedRecord.difficulty}</span> high
+              score: {unnamedRecord.score}! Enter your name:
+            </label>
+            <div className="name-row">
+              <input
+                id="holder-name"
+                value={nameDraft}
+                onChange={(event) => {
+                  setNameDraft(event.target.value);
+                  setNameError(null);
+                }}
+                maxLength={nameLength().max}
+                autoComplete="nickname"
+                autoFocus
+                aria-invalid={nameError !== null}
+                aria-describedby={nameError !== null ? 'holder-name-error' : undefined}
+              />
+              <button type="submit">Save</button>
+              <button type="button" onClick={skipName}>
+                Skip
+              </button>
+            </div>
+            {nameError !== null && (
+              <p id="holder-name-error" className="name-error" role="alert">
+                {nameError}
+              </p>
+            )}
+          </form>
         )}
       </header>
 

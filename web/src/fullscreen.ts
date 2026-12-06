@@ -95,3 +95,23 @@ export function fullscreenOnTap(source: TapSource, enter: () => Promise<unknown>
     for (const type of eventTypes) source.removeEventListener(type, listener, options);
   };
 }
+
+/** A document that can leave fullscreen. */
+export interface ExitableFullscreen {
+  readonly fullscreenElement: unknown;
+  exitFullscreen?: () => Promise<void>;
+}
+
+/**
+ * Leave fullscreen if it is on, e.g. so the page can show the name box after
+ * a new high score. Resolves true if it left. Never throws.
+ */
+export async function leaveFullscreen(state: ExitableFullscreen): Promise<boolean> {
+  if (!state.fullscreenElement || !state.exitFullscreen) return false;
+  try {
+    await state.exitFullscreen();
+    return true;
+  } catch {
+    return false;
+  }
+}

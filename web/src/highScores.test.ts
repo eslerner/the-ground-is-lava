@@ -3,13 +3,18 @@ import { describe, it } from 'node:test';
 
 import {
   difficulties,
+  holderStorageKey,
+  isNewHighScore,
   legacyStorageKey,
   loadHighScores,
+  loadHolders,
   parseGameOver,
   recordScore,
+  saveHolder,
   storageKey,
   type ScoreStorage,
 } from './highScores.ts';
+import { inappropriateNameError } from './playerNames.ts';
 
 /** In-memory stand-in for localStorage. */
 function fakeStorage(initial: Record<string, string> = {}): ScoreStorage & {
@@ -146,5 +151,86 @@ describe('recordScore', () => {
     );
     recordScore(afterHard, { score: 30, difficulty: 'easy' }, storage);
     assert.deepEqual(loadHighScores(storage), { easy: 30, mid: 0, hard: 8 });
+  });
+});
+
+describe('high score holders', () => {
+  const nobody = { easy: null, mid: null, hard: null };
+
+  it('gives each difficulty its own name key, apart from the score keys', () => {
+    const keys = difficulties().map(holderStorageKey);
+    assert.equal(new Set(keys).size, 3);
+    for (const difficulty of difficulties()) {
+      assert.ok(!keys.includes(storageKey(difficulty)));
+    }
+  });
+
+  it('starts with nobody named', () => {
+    assert.deepEqual(loadHolders(fakeStorage()), nobody);
+  });
+
+  it('saves the tidied name for that difficulty only', () => {
+    const storage = fakeStorage();
+    const saved = saveHolder(nobody, 'mid', '  Lava   Queen ', storage);
+    assert.deepEqual(saved, { ok: true, holders: { ...nobody, mid: 'Lava Queen' } });
+    assert.deepEqual([...storage.items], [[holderStorageKey('mid'), 'Lava Queen']]);
+    assert.deepEqual(loadHolders(storage), { ...nobody, mid: 'Lava Queen' });
+  });
+
+  it('refuses an inappropriate name, saves nothing, and asks for a new one', () => {
+    const storage = fakeStorage();
+    const saved = saveHolder(nobody, 'easy', 'sh1thead', storage);
+    assert.deepEqual(saved, { ok: false, error: inappropriateNameError() });
+    assert.equal(storage.items.size, 0);
+  });
+
+  it('refuses an empty name', () => {
+    const storage = fakeStorage();
+    assert.equal(saveHolder(nobody, 'easy', '   ', storage).ok, false);
+    assert.equal(storage.items.size, 0);
+  });
+
+  it('a second try with a good name succeeds', () => {
+    const storage = fakeStorage();
+    assert.equal(saveHolder(nobody, 'hard', 'fuuuck', storage).ok, false);
+    const retry = saveHolder(nobody, 'hard', 'Emily', storage);
+    assert.equal(retry.ok && retry.holders.hard, 'Emily');
+  });
+
+  it('beating a high score removes the old name', () => {
+    const storage = fakeStorage({
+      [storageKey('easy')]: '10',
+      [holderStorageKey('easy')]: 'Old Champ',
+      [holderStorageKey('hard')]: 'Hard Champ',
+    });
+    recordScore(loadHighScores(storage), { score: 11, difficulty: 'easy' }, storage);
+    assert.deepEqual(loadHolders(storage), { ...nobody, hard: 'Hard Champ' });
+  });
+
+  it('keeps the holder when the high score was not beaten', () => {
+    const storage = fakeStorage({
+      [storageKey('easy')]: '10',
+      [holderStorageKey('easy')]: 'Champ',
+    });
+    recordScore(loadHighScores(storage), { score: 10, difficulty: 'easy' }, storage);
+    assert.equal(loadHolders(storage).easy, 'Champ');
+  });
+
+  it('drops a stored name that fails the check (e.g. edited by hand)', () => {
+    const storage = fakeStorage({
+      [holderStorageKey('easy')]: 'bitch',
+      [holderStorageKey('mid')]: '<b>x</b>',
+      [holderStorageKey('hard')]: 'Fine Name',
+    });
+    assert.deepEqual(loadHolders(storage), { easy: null, mid: null, hard: 'Fine Name' });
+  });
+});
+
+describe('isNewHighScore', () => {
+  it('needs a strictly higher score on the same difficulty', () => {
+    const scores = { easy: 5, mid: 10, hard: 0 };
+    assert.equal(isNewHighScore(scores, { score: 11, difficulty: 'mid' }), true);
+    assert.equal(isNewHighScore(scores, { score: 10, difficulty: 'mid' }), false);
+    assert.equal(isNewHighScore(scores, { score: 6, difficulty: 'hard' }), true);
   });
 });
