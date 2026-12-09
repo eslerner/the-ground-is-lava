@@ -9,6 +9,7 @@ import pygame  # pylint: disable=wrong-import-position
 
 from config.configs import (  # pylint: disable=wrong-import-position
     HudConfig,
+    MobileTouchZonesConfig,
     TouchZoneGuidesConfig,
 )
 from ui.hud import HeadsUpDisplay  # pylint: disable=wrong-import-position
@@ -149,12 +150,28 @@ def test_hud_defaults_match_the_original_game():
 
 
 def test_touch_hints_use_injected_size():
-    """The jump button is drawn where its TouchZoneGuidesConfig says."""
+    """The crouch button is drawn where its TouchZoneGuidesConfig says."""
     _init_headless_pygame()
-    hints = TouchZoneGuidesConfig(jump_button_radius=30, margin=10)
+    hints = TouchZoneGuidesConfig(action_button_radius=30, margin=10)
     hud = HeadsUpDisplay(HudConfig(touch_hints=hints), is_mobile=True)
     surface = pygame.Surface((400, 300))
     surface.fill((0, 0, 0))
     hud.draw_touch_guides_or_game_over_title(surface, "PLAYING")
     # Right edge of the ring sits `margin` px in from the right, level with centre.
     assert surface.get_at((400 - 10 - 2, 300 - 40)) != (0, 0, 0, 255)
+
+
+def test_touch_hints_put_the_jump_button_above_the_injected_crouch_line():
+    """The jump button sits just above where the touch zones start crouching."""
+    _init_headless_pygame()
+    hints = TouchZoneGuidesConfig(action_button_radius=30, margin=10)
+    zones = MobileTouchZonesConfig(crouch_zone_start_y=0.5)
+    hud = HeadsUpDisplay(
+        HudConfig(touch_hints=hints), is_mobile=True, touch_zones=zones
+    )
+    surface = pygame.Surface((400, 300))
+    surface.fill((0, 0, 0))
+    hud.draw_touch_guides_or_game_over_title(surface, "PLAYING")
+    # Crouch line at y=150, so the jump button's centre is 40px above it.
+    assert surface.get_at((400 - 10 - 2, 150 - 40)) != (0, 0, 0, 255)
+    assert surface.get_at((300, 150)) != (0, 0, 0, 255), "Jump/crouch divider"

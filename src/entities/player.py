@@ -2,7 +2,7 @@
 
 import pygame
 
-from config.configs import PlayerConfig
+from config.configs import HudConfig, MobileTouchZonesConfig, PlayerConfig
 from controls.device_utils import is_finger_down_event
 from controls.touch_controls import MobileTouchControls
 from entities.pose import PlayerPose
@@ -17,14 +17,17 @@ class Player:
         """Initialize player position, configuration, sub-states, and HUD."""
         self.config = PlayerConfig.from_dict(config, x, y)
         self.pos = self.config.spawn_pos.copy()
-        self.touch_controls = MobileTouchControls(enabled=is_mobile)
+        touch_zones = MobileTouchZonesConfig()
+        self.touch_controls = MobileTouchControls(enabled=is_mobile, zones=touch_zones)
 
         # Sub-states & UI
         sprite_size = (self.config.radius * 2, self.config.radius * 2)
         self.animation = PlayerAnimationState(sprite_size, self.config.crouching_height)
         self.jump_state = JumpState(self.config.gravity, self.config.jump_power)
         self.hurt_state = HurtFlashState()
-        self.hud = HeadsUpDisplay(is_mobile=is_mobile)
+        self.hud = HeadsUpDisplay(
+            HudConfig(), is_mobile=is_mobile, touch_zones=touch_zones
+        )
 
     @property
     def is_mobile(self) -> bool:
@@ -33,7 +36,7 @@ class Player:
 
     @property
     def is_crouching(self) -> bool:
-        """True while ducking (desktop only, and never mid-jump)."""
+        """True while ducking (S key or a held crouch touch; never mid-jump)."""
         return self.animation.is_crouching
 
     @property
@@ -75,7 +78,7 @@ class Player:
         return self.hud.lives
 
     def switch_to_touch_controls(self) -> None:
-        """Switch player and HUD into phone/touch mode (touch to jump, no crouch)."""
+        """Switch player and HUD into phone/touch mode (touch to jump and crouch)."""
         self.touch_controls.enabled = True
         self.hud.is_mobile = True
 
@@ -92,7 +95,7 @@ class Player:
         self.jump_state.land_on_ground()
 
     def handle_gameplay_input(self, event):
-        """Handle jump keys and touch input (drag left half to move, touch right to jump)."""
+        """Handle jump keys and touch input (drag left to move, right to jump/crouch)."""
         if is_finger_down_event(event):
             self.switch_to_touch_controls()
 
@@ -112,9 +115,8 @@ class Player:
             return  # Freeze movement while hurt
 
         keys = pygame.key.get_pressed()
-        is_crouching = (
-            not self.is_mobile and keys[pygame.K_s] and not self.jump_state.is_jumping
-        )
+        is_crouch_requested = keys[pygame.K_s] or self.touch_controls.is_crouch_held
+        is_crouching = is_crouch_requested and not self.jump_state.is_jumping
 
         move_dir = 0
         if keys[pygame.K_a]:  # Left

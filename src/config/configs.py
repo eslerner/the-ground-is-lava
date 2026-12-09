@@ -202,7 +202,7 @@ class GroundLavaConfig:
 
 @dataclass(frozen=True)
 class FlyingLavaConfig:
-    """Flying lava: characters that cross at head height (desktop only).
+    """Flying lava: characters that cross at head height.
 
     The player crouches to let them pass. types are the flying characters,
     taken in turn. clear_gap is how long the screen stays free of ground lava
@@ -240,12 +240,29 @@ class FlyingLavaConfig:
 
 
 @dataclass(frozen=True)
+class MobileTouchZonesConfig:
+    """Where the touch zones are, as fractions (0..1) of the screen size.
+
+    The left half (x < action_zone_start_x) steers by dragging. The right
+    half is split by height: a tap above crouch_zone_start_y jumps, and a
+    finger held below it crouches. drag_threshold is how far a steering
+    finger must move before the player walks.
+    """
+
+    drag_threshold: float = 0.03
+    action_zone_start_x: float = 0.5
+    crouch_zone_start_y: float = 0.65
+
+
+@dataclass(frozen=True)
 class TouchZoneGuidesConfig:
     """Look of the faint touch-zone guides shown to mobile players."""
 
-    controls_text: str = "Drag on the left to move  -  Touch the right to jump"
+    controls_text: str = (
+        "Drag on the left to move  -  Tap JUMP  -  Hold CROUCH under flying lava"
+    )
     alpha: int = 70
-    jump_button_radius: int = 70
+    action_button_radius: int = 70
     margin: int = 40
 
 

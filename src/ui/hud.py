@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pygame
 
-from config.configs import HudConfig, TouchZoneGuidesConfig
+from config.configs import HudConfig, MobileTouchZonesConfig, TouchZoneGuidesConfig
 from config.data_structs import PygameColorName
 from entities.sprites import asset_images_directory
 from ui.text import draw_centered_text
@@ -61,11 +61,20 @@ class HudSpritesAndFonts:
 
 
 class TouchZoneGuides:
-    """Faint on-screen guides for the touch zones: move left, jump right."""
+    """Faint on-screen guides for the touch zones: move left; jump and crouch right.
 
-    def __init__(self, font: pygame.font.Font, config: TouchZoneGuidesConfig) -> None:
+    zones says where the touch zones are, so the guides line up with them.
+    """
+
+    def __init__(
+        self,
+        font: pygame.font.Font,
+        config: TouchZoneGuidesConfig,
+        zones: MobileTouchZonesConfig,
+    ) -> None:
         self.font = font
         self.config = config
+        self.zones = zones
         self._overlay: pygame.Surface | None = None
 
     def cached_overlay_for_size(self, size: tuple[int, int]) -> pygame.Surface:
@@ -83,31 +92,50 @@ class TouchZoneGuides:
         overlay = pygame.Surface((width, height), pygame.SRCALPHA)
         hint = (255, 255, 255, self.config.alpha)
 
-        # Divider between the two halves, along the lower (play) area only.
-        pygame.draw.line(
-            overlay, hint, (width // 2, height // 2), (width // 2, height), 2
-        )
+        action_x = round(width * self.zones.action_zone_start_x)
+        crouch_y = round(height * self.zones.crouch_zone_start_y)
 
-        # Jump button on the right.
-        radius = self.config.jump_button_radius
-        inset = radius + self.config.margin
-        jump_center = (width - inset, height - inset)
-        pygame.draw.circle(overlay, hint, jump_center, radius, width=4)
-        jump_text = self.font.render("JUMP", True, hint)
-        overlay.blit(jump_text, jump_text.get_rect(center=jump_center))
+        # Divider between move and action halves, along the lower (play) area.
+        pygame.draw.line(overlay, hint, (action_x, height // 2), (action_x, height), 2)
+        # Divider between the jump and crouch zones, across the action half.
+        pygame.draw.line(overlay, hint, (action_x, crouch_y), (width, crouch_y), 2)
+
+        # Crouch button in the bottom-right corner, jump button above it.
+        inset = self.config.action_button_radius + self.config.margin
+        crouch_center = (width - inset, height - inset)
+        jump_center = (width - inset, crouch_y - inset)
+        self._draw_round_button(overlay, "CROUCH", crouch_center, hint)
+        self._draw_round_button(overlay, "JUMP", jump_center, hint)
 
         # Drag hint on the left.
         move_text = self.font.render("<  DRAG TO MOVE  >", True, hint)
-        move_center = (width // 4, jump_center[1])
+        move_center = (action_x // 2, crouch_center[1])
         overlay.blit(move_text, move_text.get_rect(center=move_center))
         return overlay
+
+    def _draw_round_button(
+        self,
+        overlay: pygame.Surface,
+        label: str,
+        center: tuple[int, int],
+        color: tuple[int, int, int, int],
+    ) -> None:
+        pygame.draw.circle(
+            overlay, color, center, self.config.action_button_radius, width=4
+        )
+        text = self.font.render(label, True, color)
+        overlay.blit(text, text.get_rect(center=center))
 
 
 class HeadsUpDisplay:
     """Main class for HUD, survival score tracking, and game state text overlays."""
 
     def __init__(
-        self, config: HudConfig | None = None, *, is_mobile: bool = False
+        self,
+        config: HudConfig | None = None,
+        *,
+        is_mobile: bool = False,
+        touch_zones: MobileTouchZonesConfig | None = None,
     ) -> None:
         """Initialize lives, overlay state, score tracking, and HUD assets."""
         self.config = config or HudConfig()
@@ -118,7 +146,9 @@ class HeadsUpDisplay:
 
         self.assets = HudSpritesAndFonts(asset_images_directory())
         self.touch_hints = TouchZoneGuides(
-            self.assets.hint_font, self.config.touch_hints
+            self.assets.hint_font,
+            self.config.touch_hints,
+            touch_zones or MobileTouchZonesConfig(),
         )
 
     @property

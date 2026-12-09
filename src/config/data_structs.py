@@ -81,6 +81,14 @@ class PointerEventPhase(StrEnum):
     RELEASE = "release"
 
 
+class MobileTouchZone(StrEnum):
+    """The part of a phone screen a finger lands on, which sets its role."""
+
+    MOVE = "move"
+    JUMP = "jump"
+    CROUCH = "crouch"
+
+
 class PlayerCountMode(IntEnum):
     """How many people play: alone, or a two-player race over the network."""
 

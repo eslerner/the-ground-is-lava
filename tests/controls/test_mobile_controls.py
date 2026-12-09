@@ -1,4 +1,4 @@
-"""Unit tests for mobile controls: tap a difficulty, touch-zone jump/move, no crouch."""
+"""Unit tests for mobile controls: tap a difficulty, touch-zone move/jump/crouch."""
 
 import os
 from collections import defaultdict
@@ -9,7 +9,7 @@ os.environ["SDL_VIDEODRIVER"] = "dummy"
 import pygame
 import pytest
 
-from config.data_structs import Difficulty, GameStateKey
+from config.data_structs import Difficulty, GameStateKey, MobileTouchZone
 from controls.event_handler import process_pygame_events
 from entities.lava import GroundLavaLane, create_ground_lava_lanes
 from entities.player import Player
@@ -22,12 +22,14 @@ def _held_keys(*held: int) -> defaultdict:
     return defaultdict(bool, {key: True for key in held})
 
 
-def _finger(event_type: int, x: float = 0.5, finger_id: int = 0):
-    return pygame.event.Event(event_type, x=x, y=0.5, finger_id=finger_id)
+def _finger(event_type: int, x: float = 0.5, finger_id: int = 0, y: float = 0.5):
+    return pygame.event.Event(event_type, x=x, y=y, finger_id=finger_id)
 
 
-def _finger_down(x: float = 0.8, finger_id: int = 0) -> pygame.event.Event:
-    return _finger(pygame.FINGERDOWN, x, finger_id)
+def _finger_down(
+    x: float = 0.8, finger_id: int = 0, y: float = 0.5
+) -> pygame.event.Event:
+    return _finger(pygame.FINGERDOWN, x, finger_id, y)
 
 
 def _mouse_click(*, touch: bool = False, x: int = 1000) -> pygame.event.Event:
@@ -204,20 +206,55 @@ def test_desktop_mouse_click_does_not_jump(config):
     assert player.jump_state.is_jumping
 
 
-def test_mobile_player_cannot_crouch(config, monkeypatch):
-    """Holding S does not crouch on mobile, and the player can still move."""
-    monkeypatch.setattr(pygame.key, "get_pressed", lambda: _held_keys(pygame.K_s))
+def test_mobile_player_crouches_while_crouch_touch_is_held(config, monkeypatch):
+    """A finger held low on the right crouches; lifting it stands back up."""
+    monkeypatch.setattr(pygame.key, "get_pressed", _held_keys)
     player = _make_player(config, is_mobile=True)
+    player.handle_gameplay_input(_finger_down(0.9, y=0.9))
     player.update(1 / 60)
-    assert not player.animation.is_crouching
+    assert player.is_crouching
+    assert not player.jump_state.is_jumping, "Crouching never jumps"
 
-    monkeypatch.setattr(
-        pygame.key, "get_pressed", lambda: _held_keys(pygame.K_s, pygame.K_d)
-    )
-    start_x = player.pos.x
+    player.handle_gameplay_input(_finger(pygame.FINGERUP, 0.9, y=0.9))
     player.update(1 / 60)
-    assert not player.animation.is_crouching
-    assert player.pos.x > start_x
+    assert not player.is_crouching
+
+
+def test_mobile_player_can_crouch_walk(config, monkeypatch):
+    """Steering with one thumb while holding crouch moves at crouch speed."""
+    monkeypatch.setattr(pygame.key, "get_pressed", _held_keys)
+    player = _make_player(config, is_mobile=True)
+    speed = player.config.speed * player.config.crouch_speed_ratio
+    player.handle_gameplay_input(_finger_down(0.2, finger_id=0))
+    player.handle_gameplay_input(_finger(pygame.FINGERMOTION, 0.3, finger_id=0))
+    player.handle_gameplay_input(_finger_down(0.9, finger_id=1, y=0.9))
+    start_x = player.pos.x
+    player.update(0.125)
+    assert player.is_crouching
+    assert player.pos.x == pytest.approx(start_x + speed * 0.125)
+
+
+def test_mobile_player_cannot_crouch_mid_jump(config, monkeypatch):
+    """Holding crouch in the air does nothing until the player lands."""
+    monkeypatch.setattr(pygame.key, "get_pressed", _held_keys)
+    player = _make_player(config, is_mobile=True)
+    player.handle_gameplay_input(_finger_down(0.9, finger_id=0, y=0.2))
+    player.handle_gameplay_input(_finger_down(0.9, finger_id=1, y=0.9))
+    player.update(1 / 60)
+    assert player.jump_state.is_jumping
+    assert not player.is_crouching
+
+
+def test_crouch_touch_while_hurt_still_lets_go(config, monkeypatch):
+    """Lifting the crouch finger during the hurt flash doesn't leave it held."""
+    monkeypatch.setattr(pygame.key, "get_pressed", _held_keys)
+    player = _make_player(config, is_mobile=True)
+    player.handle_gameplay_input(_finger_down(0.9, y=0.9))
+    player.lose_life_and_respawn()
+    player.handle_gameplay_input(_finger(pygame.FINGERUP, 0.9, y=0.9))
+    player.hurt_state.is_hurt = False
+    player.update(1 / 60)
+    assert not player.is_crouching
 
 
 def test_desktop_player_can_still_crouch(config, monkeypatch):
@@ -339,17 +376,27 @@ def test_jump_touch_while_hurt_is_ignored(config):
 
 
 def test_mobile_play_screen_shows_touch_guides(config):
-    """On mobile the jump button outline is drawn over the play screen."""
+    """On mobile the crouch and jump button outlines are drawn over the play screen."""
     player = _make_player(config, is_mobile=True)
     screen = pygame.display.get_surface()
 
     screen.fill((0, 0, 0))
     player.hud.draw_touch_guides_or_game_over_title(screen, "PLAYING")
     hints = player.hud.touch_hints.config
-    inset = hints.jump_button_radius + hints.margin
-    # Right-most edge of the jump button's ring, level with its centre.
-    ring = (screen.get_width() - hints.margin - 2, screen.get_height() - inset)
-    assert screen.get_at(ring) != (0, 0, 0, 255)
+    zones = player.touch_controls.zones
+    inset = hints.action_button_radius + hints.margin
+    ring_x = screen.get_width() - hints.margin - 2  # right edge of each ring
+    crouch_y = screen.get_height() - inset
+    jump_y = round(screen.get_height() * zones.crouch_zone_start_y) - inset
+    assert screen.get_at((ring_x, crouch_y)) != (0, 0, 0, 255), "Crouch button"
+    assert screen.get_at((ring_x, jump_y)) != (0, 0, 0, 255), "Jump button"
+    width, height = screen.get_size()
+    assert player.touch_controls.touch_zone_at(ring_x / width, crouch_y / height) == (
+        MobileTouchZone.CROUCH
+    )
+    assert player.touch_controls.touch_zone_at(ring_x / width, jump_y / height) == (
+        MobileTouchZone.JUMP
+    )
 
     overlay = player.hud.touch_hints.cached_overlay_for_size(screen.get_size())
     assert (

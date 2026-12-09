@@ -1,4 +1,4 @@
-"""Unit tests for MobileTouchControls: drag left half to move, touch right half to jump."""
+"""Unit tests for MobileTouchControls: drag left to move, tap right to jump, hold to crouch."""
 
 import os
 
@@ -8,12 +8,15 @@ os.environ["SDL_VIDEODRIVER"] = "dummy"
 import pygame
 import pytest
 
-from config.data_structs import PointerEventPhase
+from config.configs import MobileTouchZonesConfig
+from config.data_structs import MobileTouchZone, PointerEventPhase
 from controls.touch_controls import MobileTouchControls
 
 
-def _finger(event_type: int, x: float, finger_id: int = 0) -> pygame.event.Event:
-    return pygame.event.Event(event_type, x=x, y=0.5, finger_id=finger_id)
+def _finger(
+    event_type: int, x: float, finger_id: int = 0, y: float = 0.5
+) -> pygame.event.Event:
+    return pygame.event.Event(event_type, x=x, y=y, finger_id=finger_id)
 
 
 @pytest.fixture(name="controls")
@@ -21,7 +24,9 @@ def fixture_controls() -> MobileTouchControls:
     """Return mobile touch controls with a known drag threshold."""
     pygame.init()
     pygame.display.set_mode((1000, 500))
-    return MobileTouchControls(enabled=True, drag_threshold=0.05)
+    return MobileTouchControls(
+        enabled=True, zones=MobileTouchZonesConfig(drag_threshold=0.05)
+    )
 
 
 def test_no_touch_means_no_movement(controls):
@@ -38,13 +43,94 @@ def test_touch_on_right_half_jumps_immediately(controls):
 
 
 def test_jump_zone_starts_at_the_middle(controls):
-    """The jump zone is the right half of the screen."""
+    """The jump zone starts halfway across the screen."""
     assert controls.handle_touch_event_and_detect_jump(
         _finger(pygame.FINGERDOWN, 0.5, finger_id=1)
     )
     assert not controls.handle_touch_event_and_detect_jump(
         _finger(pygame.FINGERDOWN, 0.49, finger_id=2)
     )
+
+
+@pytest.mark.parametrize(
+    ("x", "y", "zone"),
+    [
+        (0.2, 0.1, MobileTouchZone.MOVE),
+        (0.2, 0.9, MobileTouchZone.MOVE),
+        (0.5, 0.0, MobileTouchZone.JUMP),
+        (0.9, 0.625, MobileTouchZone.JUMP),
+        (0.9, 0.65, MobileTouchZone.CROUCH),
+        (0.5, 1.0, MobileTouchZone.CROUCH),
+    ],
+)
+def test_touch_zone_at_splits_the_right_half_by_height(controls, x, y, zone):
+    """Left half moves; on the right, high up jumps and low down crouches."""
+    assert controls.touch_zone_at(x, y) == zone
+
+
+def test_crouch_zone_is_configurable():
+    """crouch_zone_start_y moves the line between jumping and crouching."""
+    controls = MobileTouchControls(
+        enabled=True, zones=MobileTouchZonesConfig(crouch_zone_start_y=0.25)
+    )
+    assert controls.touch_zone_at(0.9, 0.125) == MobileTouchZone.JUMP
+    assert controls.touch_zone_at(0.9, 0.25) == MobileTouchZone.CROUCH
+
+
+def test_crouch_lasts_while_the_finger_is_held(controls):
+    """A finger held low on the right crouches without jumping, until it lifts."""
+    assert not controls.is_crouch_held
+    assert not controls.handle_touch_event_and_detect_jump(
+        _finger(pygame.FINGERDOWN, 0.9, y=0.9)
+    )
+    assert controls.is_crouch_held
+    controls.handle_touch_event_and_detect_jump(_finger(pygame.FINGERUP, 0.9, y=0.9))
+    assert not controls.is_crouch_held
+
+
+def test_crouch_finger_sliding_up_keeps_crouching(controls):
+    """A crouch finger keeps its role when it drifts into the jump zone."""
+    controls.handle_touch_event_and_detect_jump(_finger(pygame.FINGERDOWN, 0.9, y=0.9))
+    assert not controls.handle_touch_event_and_detect_jump(
+        _finger(pygame.FINGERMOTION, 0.6, y=0.2)
+    )
+    assert controls.is_crouch_held
+    assert controls.steering_direction == 0
+
+
+def test_steer_and_crouch_together(controls):
+    """One thumb steers while the other holds crouch."""
+    controls.handle_touch_event_and_detect_jump(_finger(pygame.FINGERDOWN, 0.3))
+    controls.handle_touch_event_and_detect_jump(_finger(pygame.FINGERMOTION, 0.4))
+    controls.handle_touch_event_and_detect_jump(
+        _finger(pygame.FINGERDOWN, 0.9, finger_id=1, y=0.9)
+    )
+    assert controls.is_crouch_held
+    assert controls.steering_direction == 1
+    controls.handle_touch_event_and_detect_jump(
+        _finger(pygame.FINGERUP, 0.9, finger_id=1, y=0.9)
+    )
+    assert not controls.is_crouch_held
+    assert controls.steering_direction == 1
+
+
+def test_release_all_pointers_lets_go_of_crouch(controls):
+    """Starting over forgets a held crouch finger."""
+    controls.handle_touch_event_and_detect_jump(_finger(pygame.FINGERDOWN, 0.9, y=0.9))
+    controls.release_all_pointers()
+    assert not controls.is_crouch_held
+
+
+def test_mouse_held_low_on_the_right_crouches(controls):
+    """Browsers that send touches as mouse events can still crouch."""
+    assert not controls.handle_touch_event_and_detect_jump(
+        pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=(900, 450))
+    )
+    assert controls.is_crouch_held
+    controls.handle_touch_event_and_detect_jump(
+        pygame.event.Event(pygame.MOUSEBUTTONUP, button=1, pos=(900, 450))
+    )
+    assert not controls.is_crouch_held
 
 
 def test_touch_on_left_half_never_jumps(controls):

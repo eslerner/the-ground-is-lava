@@ -362,28 +362,45 @@ def test_jump_then_crouch_then_jump_is_always_possible(config, monkeypatch, scen
 # --- Mobile ---------------------------------------------------------------------
 
 
-def test_no_flyers_on_mobile(config):
-    """Phones can't crouch, so flyers never come and ground lava is never held."""
+def test_flyers_come_on_mobile_too(config):
+    """Phones can crouch, so flyers cross and hold ground lava back as on desktop."""
     player, flyer_lane, ground = _setup(config, Difficulty.HARD, is_mobile=True)
-    player.pos.y = -10_000
+    player.pos.y = -10_000  # out of reach: nothing interrupts the schedule
+    flyers_seen = ground_held = False
     for _ in _run(player, flyer_lane, ground, 60.0):
-        assert not flyer_lane.flyers
-        assert not any(lane.spawns_paused for lane in ground)
+        flyers_seen = flyers_seen or bool(flyer_lane.flyers)
+        ground_held = ground_held or all(lane.spawns_paused for lane in ground)
+    assert flyers_seen and ground_held
 
 
-def test_switching_to_mobile_mid_flight_removes_the_flyer(config):
-    """If touch mode starts mid-game, any flyer goes and ground lava is released."""
-    player, flyer_lane, ground = _setup(config)
+def test_switching_to_mobile_mid_flight_keeps_the_flyer(config):
+    """If touch mode starts mid-game, the flyer carries on crossing."""
+    player, flyer_lane, _ = _setup(config)
     flyer_lane.flyer_cycle.enter_phase(FlyingLavaPhase.FLYING)
-    for lane in ground:
-        lane.spawns_paused = True
-    flyer_lane.launch_flyer()
+    flyer = flyer_lane.launch_flyer()
 
     player.switch_to_touch_controls()
     flyer_lane.update(1 / 60, player)
-    assert not flyer_lane.flyers
-    assert flyer_lane.flyer_cycle.phase == FlyingLavaPhase.GROUND
-    assert not any(lane.spawns_paused for lane in ground)
+    assert flyer_lane.flyers == [flyer]
+    assert flyer_lane.flyer_cycle.phase == FlyingLavaPhase.FLYING
+
+
+def test_holding_the_crouch_touch_dodges_a_flyer(config, monkeypatch):
+    """On mobile, a finger held in the crouch zone lets a flyer pass."""
+    monkeypatch.setattr(pygame.key, "get_pressed", _held_keys)
+    player, flyer_lane, _ = _setup(config, is_mobile=True)
+    player.handle_gameplay_input(
+        pygame.event.Event(pygame.FINGERDOWN, x=0.9, y=0.9, finger_id=0)
+    )
+    player.update(0.0)
+    assert player.is_crouching
+
+    flyer = flyer_lane.launch_flyer()
+    hit = False
+    while not flyer.has_fully_left_screen(1280):
+        flyer.update(1 / 60)
+        hit = hit or flyer.hits_player(player)
+    assert not hit
 
 
 # --- Game loop ------------------------------------------------------------------

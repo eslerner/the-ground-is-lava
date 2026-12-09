@@ -1,8 +1,8 @@
 """Flying lava: flying characters at head height that the player crouches under.
 
-Desktop only (phones can't crouch). A FlyingLavaLane also coordinates the ground
-lanes so a flyer and ground lava are never on screen together: the player can
-always crouch under one and jump the other, but never needs to do both at once.
+Flyers come on desktop and mobile alike. A FlyingLavaLane also coordinates the
+ground lanes so a flyer and ground lava are never on screen together: the player
+can always crouch under one and jump the other, but never needs to do both at once.
 """
 
 import random
@@ -106,11 +106,6 @@ class FlyingLavaLane(LavaHazardLane):
     def update(self, dt: float, player) -> None:
         """Move flyers and step the cycle. Freezes while the player is hurt."""
         if player.hurt_state.is_hurt:
-            return
-        if player.is_mobile:
-            # Phones can't crouch, so no flyers (even if mobile mode starts mid-game).
-            if self.flyers or self.flyer_cycle.phase != FlyingLavaPhase.GROUND:
-                self.clear_and_restart()
             return
 
         self.flyers = self.move_and_keep_on_screen(
