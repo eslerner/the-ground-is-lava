@@ -6,7 +6,7 @@ from dataclasses import dataclass, replace
 
 import pygame
 
-from config.configs import GroundLavaConfig, LavaCharacterType
+from config.configs import GroundLavaConfig, LavaCharacterType, LavaSpeedConfig
 from config.data_structs import Difficulty, LavaArt, TravelDirection
 from entities.frame_timer import AnimationFrameTimer
 from entities.sprites import LavaSpriteFrames
@@ -114,6 +114,12 @@ class LavaCharacter:
         self.rect.x = int(self.x)
         self.animation.update(dt)
 
+    def trailing_edge_distance_from_entry(self, screen_width: int) -> float:
+        """How far the character's back edge is past the edge it entered from."""
+        if self.direction == TravelDirection.LEFT_TO_RIGHT:
+            return self.x
+        return screen_width - (self.x + self.rect.width)
+
     def has_fully_left_screen(self, screen_width: int) -> bool:
         """Return True once fully past the exit edge for this direction."""
         if self.direction == TravelDirection.LEFT_TO_RIGHT:
@@ -184,6 +190,54 @@ class LavaSpawnTimer:
             return False
         self.remaining += self.random_gap_between_spawns()
         return True
+
+
+class LavaSpeedPicker:
+    """Picks each new character's speed at random within the configured range.
+
+    A character entering behind a slower one is held back just enough that it
+    never closes the gap below config.min_spacing before the slower one has
+    left the screen, so faster lava can't catch up and pile onto slower lava.
+    """
+
+    def __init__(self, config: LavaSpeedConfig, rng: random.Random):
+        self.config = config
+        self.rng = rng
+
+    def pick_random_speed(self) -> float:
+        """A random speed between the slowest and fastest allowed."""
+        return self.rng.uniform(self.config.min_speed, self.config.max_speed)
+
+    def pick_speed_to_follow(
+        self, character_ahead: LavaCharacter | None, screen_width: int
+    ) -> float:
+        """A random speed for a character entering behind character_ahead.
+
+        With nothing ahead, any speed in range will do.
+        """
+        speed = self.pick_random_speed()
+        if character_ahead is None:
+            return speed
+        return min(
+            speed, self.fastest_speed_that_keeps_spacing(character_ahead, screen_width)
+        )
+
+    def fastest_speed_that_keeps_spacing(
+        self, character_ahead: LavaCharacter, screen_width: int
+    ) -> float:
+        """Top speed that keeps min_spacing behind character_ahead until it exits.
+
+        Never below character_ahead's own speed, so a follower can always
+        match it and the gap never shrinks.
+        """
+        speed_ahead = abs(character_ahead.velocity)
+        gap = character_ahead.trailing_edge_distance_from_entry(screen_width)
+        distance_to_exit = screen_width - gap
+        closable_gap = gap - self.config.min_spacing
+        if closable_gap <= 0 or distance_to_exit <= 0:
+            return speed_ahead
+        time_until_exit = distance_to_exit / speed_ahead
+        return speed_ahead + closable_gap / time_until_exit
 
 
 @dataclass
@@ -285,7 +339,9 @@ class GroundLavaLane(LavaHazardLane):
         self.spawner = LavaCharacterSpawner(path, type_rotation)
         self.presets = presets
         self.config = presets[Difficulty.MID]
-        self.spawn_timer = LavaSpawnTimer(self.config, rng or random.Random())
+        rng = rng or random.Random()
+        self.spawn_timer = LavaSpawnTimer(self.config, rng)
+        self.speed_picker = LavaSpeedPicker(self.config.speeds, rng)
         self.lavas: list[LavaCharacter] = []
         self.spawns_paused = False  # set by the flying lava to keep the screen clear
 
@@ -293,6 +349,7 @@ class GroundLavaLane(LavaHazardLane):
         """Switch to a difficulty's lava settings and clear the lane."""
         self.config = self.presets[difficulty]
         self.spawn_timer.config = self.config
+        self.speed_picker.config = self.config.speeds
         self.type_rotation.switch_to_types(self.config.types)
         self.clear_and_restart()
 
@@ -322,8 +379,15 @@ class GroundLavaLane(LavaHazardLane):
         return self.path.direction
 
     def spawn_next_lava(self) -> LavaCharacter:
-        """Add the next lava type at this lane's entry edge."""
-        lava = self.spawner.spawn_next_character(self.config.speed)
+        """Add the next lava type at this lane's entry edge, at its own speed.
+
+        It never goes fast enough to catch up with the lava entered before it.
+        """
+        character_ahead = self.lavas[-1] if self.lavas else None
+        speed = self.speed_picker.pick_speed_to_follow(
+            character_ahead, self.path.screen_width
+        )
+        lava = self.spawner.spawn_next_character(speed)
         self.lavas.append(lava)
         return lava
 

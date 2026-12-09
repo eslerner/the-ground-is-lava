@@ -252,7 +252,9 @@ def test_lava_is_removed_after_leaving_the_screen(config):
     for lane in lanes:
         lane.spawn_next_lava()
     widest = max(t.width for t in lanes[0].type_rotation.types)
-    crossing_time = (config["screen_width"] + widest + 1) / lanes[0].config.speed
+    crossing_time = (config["screen_width"] + widest + 1) / lanes[
+        0
+    ].config.speeds.min_speed
     for lane in lanes:
         lane.spawn_timer.remaining = 999  # no new spawns
         lane.update(crossing_time, player)
@@ -310,8 +312,12 @@ def _can_jump_over(
     lane_index: int,
     type_index: int,
     difficulty: Difficulty = Difficulty.HARD,
+    speed: float | None = None,
 ) -> bool:
-    """Simulate frame by frame: is there a jump timing that clears this lava?"""
+    """Simulate frame by frame: is there a jump timing that clears this lava?
+
+    speed overrides the lava's randomly picked speed.
+    """
     frame_dt = 1 / 60
     player, lanes = _game_setup(config, difficulty=difficulty)
     lane = lanes[lane_index]
@@ -320,6 +326,8 @@ def _can_jump_over(
         lane.lavas.clear()
         lane.type_rotation.next_index = type_index
         lava = lane.spawn_next_lava()
+        if speed is not None:
+            lava.velocity = lava.direction * speed
         # Start the lava one second's travel away from the player.
         lava.x = (
             player.pos.x - lava.direction * abs(lava.velocity) - lava.rect.width / 2
@@ -340,12 +348,18 @@ def _can_jump_over(
 
 @pytest.mark.parametrize("difficulty", list(Difficulty))
 @pytest.mark.parametrize("lane_index", [0, 1])
-def test_every_type_can_be_jumped(config, lane_index, difficulty):
-    """At every difficulty, no lava is too tall or slow for a well-timed jump."""
-    for type_index in range(len(GroundLavaConfig.from_dict(config, difficulty).types)):
-        assert _can_jump_over(
-            config, lane_index, type_index, difficulty
-        ), f"{difficulty}: lava type {type_index} in lane {lane_index} can't be jumped"
+def test_every_type_can_be_jumped_at_every_speed(config, lane_index, difficulty):
+    """At every difficulty, no lava is too tall or slow for a well-timed jump.
+
+    Checked at both ends of the speed range: slow lava stays under the
+    player longest, fast lava gives the least time to react.
+    """
+    lava_config = GroundLavaConfig.from_dict(config, difficulty)
+    for speed in (lava_config.speeds.min_speed, lava_config.speeds.max_speed):
+        for type_index in range(len(lava_config.types)):
+            assert _can_jump_over(
+                config, lane_index, type_index, difficulty, speed
+            ), f"{difficulty}: type {type_index} in lane {lane_index} at {speed}"
 
 
 def test_jump_check_catches_lava_that_is_too_tall(config):
@@ -404,6 +418,95 @@ def test_every_type_appears_during_play(config):
     for lanes in _simulate(config, 20.0):
         seen.update(lava.lava_type.name for lane in lanes for lava in lane.lavas)
     assert len(seen) == len(GroundLavaConfig.from_dict(config).types)
+
+
+def test_lava_crosses_at_varied_speeds(config):
+    """Characters don't all move alike: speeds spread across the range."""
+    speeds = set()
+    for lanes in _simulate(config, 30.0):
+        speeds.update(abs(lava.velocity) for lane in lanes for lava in lane.lavas)
+    lava_config = GroundLavaConfig.from_dict(config, Difficulty.HARD)
+    assert len(speeds) > 5
+    assert all(
+        lava_config.speeds.min_speed <= speed <= lava_config.speeds.max_speed
+        for speed in speeds
+    )
+
+
+def _gap_between(ahead, behind, screen_width: int) -> float:
+    """Pixels between the back of ahead and the front of behind, in one lane."""
+    return (
+        ahead.trailing_edge_distance_from_entry(screen_width)
+        - behind.trailing_edge_distance_from_entry(screen_width)
+        - behind.rect.width
+    )
+
+
+@pytest.mark.parametrize("seed", [0, 1, 2])
+def test_faster_lava_never_closes_in_on_slower_lava_ahead(config, seed):
+    """Neighbours in a lane never get closer than min_spacing.
+
+    A follower that entered closer than that never closes in at all.
+    """
+    min_spacing = GroundLavaConfig.from_dict(config, Difficulty.HARD).speeds.min_spacing
+    screen_width = config["screen_width"]
+    closest_allowed = {}
+    for lanes in _simulate(config, 30.0, seed):
+        for lane in lanes:
+            for ahead, behind in zip(lane.lavas, lane.lavas[1:]):
+                gap = _gap_between(ahead, behind, screen_width)
+                pair = (ahead, behind)  # keeps both alive, so no reuse
+                closest_allowed.setdefault(pair, min(min_spacing, gap))
+                # One pixel of slack for rects snapping to whole pixels.
+                assert gap >= closest_allowed[pair] - 1
+
+
+def _lava_ahead_at(lane: GroundLavaLane, distance_from_entry: float, speed: float):
+    """Spawn a lava in lane with its back edge distance_from_entry past the entry."""
+    lava = lane.spawn_next_lava()
+    lava.velocity = lava.direction * speed
+    if lava.direction == TravelDirection.LEFT_TO_RIGHT:
+        lava.x = distance_from_entry
+    else:
+        lava.x = lane.path.screen_width - distance_from_entry - lava.rect.width
+    lava.rect.x = int(lava.x)
+    return lava
+
+
+@pytest.mark.parametrize("lane_index", [0, 1])
+def test_follower_speed_limit_closes_gap_to_min_spacing_at_exit(config, lane_index):
+    """A follower at the speed limit is exactly min_spacing behind as the leader exits."""
+    _, lanes = _game_setup(config)
+    lane = lanes[lane_index]
+    screen_width = lane.path.screen_width
+    ahead = _lava_ahead_at(lane, 700.0, 350.0)
+    limit = lane.speed_picker.fastest_speed_that_keeps_spacing(ahead, screen_width)
+    time_until_exit = (screen_width - 700.0) / 350.0
+    gap_at_exit = 700.0 - (limit - 350.0) * time_until_exit
+    assert gap_at_exit == pytest.approx(lane.config.speeds.min_spacing)
+
+
+def test_follower_never_has_to_go_slower_than_the_lava_ahead(config):
+    """When the gap is already at min_spacing the limit is the leader's speed."""
+    _, (lane, _) = _game_setup(config)
+    ahead = _lava_ahead_at(lane, lane.config.speeds.min_spacing / 2, 400.0)
+    limit = lane.speed_picker.fastest_speed_that_keeps_spacing(
+        ahead, lane.path.screen_width
+    )
+    assert limit == 400.0
+
+
+def test_picked_speeds_stay_in_range_and_respect_the_leader(config):
+    """Followers pick within range and never above the speed limit."""
+    _, (lane, _) = _game_setup(config)
+    screen_width = lane.path.screen_width
+    ahead = _lava_ahead_at(lane, 400.0, lane.config.speeds.min_speed)
+    limit = lane.speed_picker.fastest_speed_that_keeps_spacing(ahead, screen_width)
+    for _ in range(200):
+        free = lane.speed_picker.pick_speed_to_follow(None, screen_width)
+        following = lane.speed_picker.pick_speed_to_follow(ahead, screen_width)
+        assert lane.config.speeds.min_speed <= free <= lane.config.speeds.max_speed
+        assert lane.config.speeds.min_speed <= following <= limit
 
 
 def test_spawn_gaps_stay_within_configured_range(config):

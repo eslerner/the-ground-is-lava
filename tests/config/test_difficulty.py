@@ -90,9 +90,22 @@ def test_easier_difficulties_leave_out_the_tallest_lava(config):
     )
 
 
-def test_lava_speed_is_the_same_at_every_difficulty(config):
-    """Slower lava would make tall lava unjumpable, so speed doesn't change."""
-    assert len({preset.speed for preset in _presets(config)}) == 1
+def test_lava_speed_range_is_the_same_at_every_difficulty(config):
+    """Slower lava would make tall lava unjumpable, so speeds don't change."""
+    presets = _presets(config)
+    assert len({p.speeds for p in presets}) == 1
+
+
+def test_lava_speeds_vary_between_a_slowest_and_fastest(config):
+    """The shipped config gives lava a real spread of speeds."""
+    speeds = GroundLavaConfig.from_dict(config).speeds
+    assert speeds.min_speed < speeds.max_speed
+
+
+def test_lava_speed_alone_keeps_every_lava_at_one_speed():
+    """Configs with only lava_speed (no min or max) keep a single speed."""
+    speeds = GroundLavaConfig.from_dict({"lava_speed": 450.0}).speeds
+    assert speeds.min_speed == speeds.max_speed == 450.0
 
 
 def test_no_difficulty_uses_top_level_values(config):

@@ -92,9 +92,13 @@ class FlyingLavaLane(LavaHazardLane):
         )
 
     def launch_flyer(self) -> LavaCharacter:
-        """Launch the next flying character from a random side."""
+        """Launch the next flying character from a random side and speed.
+
+        Flyers cross one at a time, so any speed in the ground lava's range
+        is safe.
+        """
         direction = self.rng.choice(list(TravelDirection))
-        speed = self.ground_lanes[0].config.speed
+        speed = self.ground_lanes[0].speed_picker.pick_random_speed()
         flyer = self.spawner.spawn_next_character(speed, direction)
         self.flyers.append(flyer)
         return flyer

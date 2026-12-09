@@ -126,11 +126,40 @@ class LavaCharacterType:
         )
 
 
+@dataclass(frozen=True)
+class LavaSpeedConfig:
+    """How fast lava characters cross the screen, in pixels/second.
+
+    Each character crosses at its own speed, picked at random between
+    min_speed and max_speed. min_speed must stay fast enough for the widest,
+    tallest lava to pass under a jump. min_spacing is the smallest gap, in
+    pixels, a faster character may close to behind a slower one in its lane.
+    """
+
+    min_speed: float = 400.0
+    max_speed: float = 400.0
+    min_spacing: float = 300.0
+
+    @classmethod
+    def from_dict(cls, config: dict) -> "LavaSpeedConfig":
+        """Create from lava_min_speed, lava_max_speed and lava_min_spacing.
+
+        The speeds default to lava_speed, so a config with only lava_speed
+        keeps every lava at that one speed.
+        """
+        base_speed = config.get("lava_speed", 400.0)
+        return cls(
+            min_speed=config.get("lava_min_speed", base_speed),
+            max_speed=config.get("lava_max_speed", base_speed),
+            min_spacing=config.get("lava_min_spacing", 300.0),
+        )
+
+
 @dataclass
 class GroundLavaConfig:
     """Static configuration values for the lava hazards."""
 
-    speed: float = 400.0
+    speeds: LavaSpeedConfig = field(default_factory=LavaSpeedConfig)
     spawn_delay: float = 1.5
     min_gap: float = 1.0
     max_gap: float = 2.0
@@ -162,7 +191,7 @@ class GroundLavaConfig:
                 raise ValueError(f"No lava type is {max_height}px tall or shorter")
 
         return cls(
-            speed=config.get("lava_speed", 400.0),
+            speeds=LavaSpeedConfig.from_dict(config),
             spawn_delay=config.get("lava_spawn_delay", 1.5),
             min_gap=config.get("lava_min_gap", 1.0),
             max_gap=config.get("lava_max_gap", 2.0),
